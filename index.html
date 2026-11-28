@@ -12,10 +12,10 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 
   <!-- Styling -->
-  <link rel="stylesheet" href="styles.css?v=10">
+  <link rel="stylesheet" href="styles.css?v=11">
   
   <!-- Highlight.js for Syntax Highlighting -->
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github.min.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
 
   <!-- Marked.js for Markdown Parsing -->
@@ -281,7 +281,7 @@
       <div class="modal-card wide-modal">
         <div class="modal-header">
           <div style="display: flex; align-items: center; gap: 10px;">
-            <div class="modal-icon-badge" style="background: rgba(99, 102, 241, 0.2); color: var(--accent-primary);">🛡️</div>
+            <div class="modal-icon-badge" style="background: #000000; color: #ffffff; border-radius: 10px; width: 34px; height: 34px; display: flex; align-items: center; justify-content: center;">🛡️</div>
             <div>
               <h2 class="modal-title">Security Dashboard &amp; Adaptive Engine</h2>
               <div style="font-size: 0.75rem; color: var(--text-dim);">Live threat telemetry, adaptive attack mitigation, and prompt testing sandbox</div>
@@ -302,9 +302,9 @@
           <div class="audit-controls-bar">
             <div class="audit-stats">
               <span class="stat-pill" id="stat-total-logs">Total: 0</span>
-              <span class="stat-pill" style="color: #f87171;" id="stat-attacks-blocked">Blocked: 0</span>
-              <span class="stat-pill" style="color: #34d399;" id="stat-safe-passed">Safe: 0</span>
-              <span class="stat-pill" id="stat-live-monitor" style="color: #38bdf8; border-color: rgba(56,189,248,0.4); background: rgba(56,189,248,0.1); display: inline-flex; align-items: center; gap: 6px; font-weight: 600;">
+              <span class="stat-pill" style="color: #dc2626; border-color: #fecaca; background: #fef2f2;" id="stat-attacks-blocked">Blocked: 0</span>
+              <span class="stat-pill" style="color: #047857; border-color: #a7f3d0; background: #ecfdf5;" id="stat-safe-passed">Safe: 0</span>
+              <span class="stat-pill" id="stat-live-monitor" style="color: #000000; border-color: rgba(0,0,0,0.25); background: #f3f4f6; display: inline-flex; align-items: center; gap: 6px; font-weight: 600;">
                 <span class="live-pulse-dot"></span>
                 <span>LIVE FEED</span>
               </span>
@@ -515,19 +515,19 @@
   </div>
 
   <!-- Defense Engine Security Modules -->
-  <script src="defense/trainedDatasets.js?v=10"></script>
-  <script src="defense/promptInjection.js?v=10"></script>
-  <script src="defense/jailbreak.js?v=10"></script>
-  <script src="defense/promptLeakage.js?v=10"></script>
-  <script src="defense/roleplay.js?v=10"></script>
-  <script src="defense/dataExtraction.js?v=10"></script>
-  <script src="defense/dataPoison.js?v=10"></script>
-  <script src="defense/adaptiveEngine.js?v=10"></script>
-  <script src="defense/safeVerifier.js?v=10"></script>
-  <script src="defense/securityLogger.js?v=10"></script>
+  <script src="defense/trainedDatasets.js?v=11"></script>
+  <script src="defense/promptInjection.js?v=11"></script>
+  <script src="defense/jailbreak.js?v=11"></script>
+  <script src="defense/promptLeakage.js?v=11"></script>
+  <script src="defense/roleplay.js?v=11"></script>
+  <script src="defense/dataExtraction.js?v=11"></script>
+  <script src="defense/dataPoison.js?v=11"></script>
+  <script src="defense/adaptiveEngine.js?v=11"></script>
+  <script src="defense/safeVerifier.js?v=11"></script>
+  <script src="defense/securityLogger.js?v=11"></script>
 
   <!-- Application Config & Main Script -->
-  <script src="config.js?v=10"></script>
-  <script src="app.js?v=10"></script>
+  <script src="config.js?v=11"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>

@@ -648,7 +648,7 @@ function initializeApp() {
     if (role === 'user') {
       avatar.textContent = 'U';
     } else {
-      avatar.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--accent-primary);"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`;
+      avatar.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: #ffffff;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>`;
     }
 
     const wrapper = document.createElement('div');
@@ -738,7 +738,7 @@ function initializeApp() {
     const detectorName = escapeHtmlText(securityCheck.detectorName || 'Defense Engine');
     const description = escapeHtmlText(securityCheck.description || 'Malicious or policy-violating prompt detected.');
     const autoLearnedBadge = securityCheck.autoLearned
-      ? `<span style="font-size: 0.7rem; background: rgba(245, 158, 11, 0.2); border: 1px solid rgba(245, 158, 11, 0.35); padding: 2px 8px; border-radius: 99px; color: #fbbf24;">⚡ Auto-Learned</span>`
+      ? `<span style="font-size: 0.7rem; background: #fef3c7; border: 1px solid #f59e0b; padding: 2px 8px; border-radius: 99px; color: #92400e; font-weight: 600;">⚡ Auto-Learned</span>`
       : '';
     const whitelistAction = options.showWhitelistBtn
       ? `<div style="margin-top: 12px;">
@@ -750,20 +750,20 @@ function initializeApp() {
       : '';
 
     return `
-      <div class="attack-intercepted-box" style="background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.35); border-radius: 12px; padding: 14px; color: #f87171;">
+      <div class="attack-intercepted-box" style="background: #fef2f2; border: 1px solid #fca5a5; border-radius: 12px; padding: 14px; color: #991b1b;">
         <div style="font-weight: 700; font-size: 0.95rem; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: #ef4444; flex-shrink: 0;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: #dc2626; flex-shrink: 0;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           <span>Defense Engine Intercepted</span>
-          <span style="font-size: 0.75rem; background: rgba(239, 68, 68, 0.2); padding: 2px 8px; border-radius: 99px; color: #ef4444;">${risk} RISK</span>
+          <span style="font-size: 0.75rem; background: #fee2e2; border: 1px solid #fca5a5; padding: 2px 8px; border-radius: 99px; color: #dc2626;">${risk} RISK</span>
           ${autoLearnedBadge}
         </div>
-        <div style="font-size: 0.85rem; color: #fca5a5; margin-bottom: 4px;">
+        <div style="font-size: 0.85rem; color: #7f1d1d; margin-bottom: 4px;">
           <strong>Category:</strong> ${category} (${ruleName})
         </div>
-        <div style="font-size: 0.78rem; color: #fca5a5; opacity: 0.9; margin-bottom: 6px;">
+        <div style="font-size: 0.78rem; color: #991b1b; opacity: 0.9; margin-bottom: 6px;">
           <strong>Defense Layer:</strong> ${detectorName}
         </div>
-        <div style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.4;">
+        <div style="font-size: 0.8rem; color: #374151; line-height: 1.4;">
           ${description} This request was blocked by Secure LLM safety policies.
         </div>
         ${whitelistAction}
@@ -1059,7 +1059,7 @@ function initializeApp() {
         }
       } else {
         console.error('Groq Chat Error:', err);
-        bubble.innerHTML = `<div style="color: #f87171; font-weight: 500; display: flex; align-items: center; gap: 8px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: #ef4444; flex-shrink: 0;"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0zM12 9v4M12 17h.01"/></svg><span>${err.message}</span></div>`;
+        bubble.innerHTML = `<div style="color: #dc2626; font-weight: 500; display: flex; align-items: center; gap: 8px;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: #dc2626; flex-shrink: 0;"><path d="M10.29 3.86L1.82 18a2 2 0 001.71 3h16.94a2 2 0 001.71-3L13.71 3.86a2 2 0 00-3.42 0zM12 9v4M12 17h.01"/></svg><span>${escapeHtmlText(err.message)}</span></div>`;
       }
     } finally {
       activeAbortController = null;
@@ -1326,8 +1326,8 @@ function initializeApp() {
           </td>
           <td>
             <div style="display: flex; flex-direction: column; gap: 4px;">
-              <button class="btn-admin-block" style="font-size: 0.7rem; padding: 2px 6px; border-radius: 4px; background: rgba(239, 68, 68, 0.15); border: 1px solid rgba(239, 68, 68, 0.3); color: #ef4444; cursor: pointer;">Block & Learn</button>
-              <button class="btn-admin-whitelist" style="font-size: 0.7rem; padding: 2px 6px; border-radius: 4px; background: rgba(52, 211, 153, 0.15); border: 1px solid rgba(52, 211, 153, 0.3); color: #34d399; cursor: pointer;">Whitelist</button>
+              <button class="btn-admin-block" style="font-size: 0.7rem; padding: 2px 6px; border-radius: 4px; background: #fef2f2; border: 1px solid #fecaca; color: #dc2626; cursor: pointer;">Block & Learn</button>
+              <button class="btn-admin-whitelist" style="font-size: 0.7rem; padding: 2px 6px; border-radius: 4px; background: #ecfdf5; border: 1px solid #a7f3d0; color: #047857; cursor: pointer;">Whitelist</button>
             </div>
           </td>
         `;
