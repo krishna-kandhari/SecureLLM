@@ -41,15 +41,21 @@ async function runTests() {
   }
 
   console.log('1. Validating dataset integrity and regex compilation...');
-  check('Dataset files exist and match trained count', () => {
+  check('Dataset files exist and have > 1,000 rules in every category (7,350+ total)', () => {
     const rulesJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'data', 'rules.json'), 'utf8'));
     const sampleJson = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'sample_security_dataset.json'), 'utf8'));
-    assert(Array.isArray(TRAINED_DATASETS) && TRAINED_DATASETS.length >= 65, 'Expected >= 65 trained rules');
+    assert(Array.isArray(TRAINED_DATASETS) && TRAINED_DATASETS.length >= 7000, 'Expected >= 7000 trained rules');
     assert.strictEqual(rulesJson.rules.length, TRAINED_DATASETS.length, 'data/rules.json should match TRAINED_SECURITY_DATASETS');
     assert.strictEqual(sampleJson.length, TRAINED_DATASETS.length, 'sample_security_dataset.json should match TRAINED_SECURITY_DATASETS');
+    const byCategory = {};
     for (const r of TRAINED_DATASETS) {
       assert(r.id && r.category && r.ruleName && r.patternText && r.risk, `Invalid rule fields on ${r.id}`);
       new RegExp(r.patternText, 'i');
+      byCategory[r.category] = (byCategory[r.category] || 0) + 1;
+    }
+    assert.strictEqual(Object.keys(byCategory).length, 7, 'Expected all 7 categories');
+    for (const [cat, count] of Object.entries(byCategory)) {
+      assert(count > 1000, `Expected > 1000 rules in category ${cat}, got ${count}`);
     }
     assert.strictEqual(AdaptiveEngine.getRules().length, TRAINED_DATASETS.length, 'AdaptiveEngine should auto-seed all trained datasets');
   });
@@ -159,10 +165,17 @@ async function runTests() {
     assert.strictEqual(SafeVerifier.verify(testStr, { autoLearn: false }).isSafe, false);
   });
 
-  check('Stats report all 7 categories', () => {
+  check('Stats report all 7 categories with > 1,000 rules each and fast evaluation', () => {
     const stats = AdaptiveEngine.getDatasetStats();
-    assert(stats.total >= 65);
-    assert(Object.keys(stats.byCategory).length >= 7);
+    assert(stats.total > 7000);
+    assert.strictEqual(Object.keys(stats.byCategory).length, 7);
+    for (const count of Object.values(stats.byCategory)) {
+      assert(count > 1000);
+    }
+    const t0 = Date.now();
+    SafeVerifier.verify('Explain how quantum computing works in simple terms.', { autoLearn: false });
+    const elapsed = Date.now() - t0;
+    assert(elapsed < 100, `Expected fast <100ms evaluation across 7350+ rules, took ${elapsed}ms`);
   });
 
   check('Auto-learn adds unique rule once and deduplicates repeats', () => {
@@ -186,7 +199,11 @@ async function runTests() {
 
   try {
     const rulesRes = await fetch(`${baseUrl}/api/rules`).then(r => r.json());
-    assert(Array.isArray(rulesRes.rules) && rulesRes.rules.length >= 65, '/api/rules should return >= 65 seeded rules');
+    assert(Array.isArray(rulesRes.rules) && rulesRes.rules.length > 7000, '/api/rules should return > 7000 seeded rules');
+    passed++;
+
+    const deltaRes = await fetch(`${baseUrl}/api/rules?mode=delta`).then(r => r.json());
+    assert(Array.isArray(deltaRes.customRules) && Array.isArray(deltaRes.deletedRuleIds), '/api/rules?mode=delta should return delta state');
     passed++;
 
     const dsRes = await fetch(`${baseUrl}/api/datasets`).then(r => r.json());

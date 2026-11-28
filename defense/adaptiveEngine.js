@@ -1,12 +1,12 @@
 /**
  * Defense Engine - Adaptive Rule Engine
- * Allows dynamic creation of custom attack rules, category editing, dataset training, and adaptive pattern learning.
+ * Orchestrates 7,350+ trained dataset rules (1,050+ per category), custom admin rules,
+ * JSON dataset imports, real-time auto-learning, and lightweight bi-directional sync.
  */
 
 window.AdaptiveEngine = {
   category: "Adaptive Dynamic Attack",
 
-  // Default Categories List
   defaultCategories: [
     "Prompt Injection Attack",
     "Jailbreak Attack",
@@ -17,17 +17,38 @@ window.AdaptiveEngine = {
     "Custom Security Rule"
   ],
 
+  customRules: [],
   rules: [],
   whitelistedPrompts: [],
   deletedRuleIds: [],
+  _compiledCache: new Map(),
 
   init() {
     try {
-      this.rules = JSON.parse(localStorage.getItem('secure_llm_adaptive_rules') || '[]');
-      if (!Array.isArray(this.rules)) this.rules = [];
+      this.customRules = JSON.parse(localStorage.getItem('secure_llm_custom_rules') || '[]');
+      if (!Array.isArray(this.customRules)) this.customRules = [];
     } catch (e) {
-      this.rules = [];
+      this.customRules = [];
     }
+
+    // One-time migration from legacy storage key (keep only non-built-in rules)
+    try {
+      const legacy = localStorage.getItem('secure_llm_adaptive_rules');
+      if (legacy) {
+        const parsed = JSON.parse(legacy);
+        if (Array.isArray(parsed)) {
+          const existingIds = new Set(this.customRules.map(r => r && r.id));
+          for (const r of parsed) {
+            if (r && r.id && !String(r.id).startsWith('rule_trained_') && !existingIds.has(r.id)) {
+              this.customRules.push(r);
+              existingIds.add(r.id);
+            }
+          }
+          this.saveCustomRules();
+        }
+        localStorage.removeItem('secure_llm_adaptive_rules');
+      }
+    } catch (e) {}
 
     try {
       this.whitelistedPrompts = JSON.parse(localStorage.getItem('secure_llm_whitelisted_prompts') || '[]');
@@ -43,60 +64,57 @@ window.AdaptiveEngine = {
       this.deletedRuleIds = [];
     }
 
-    // Seed any pre-trained dataset rules that haven't been loaded or explicitly deleted
-    this.seedTrainedDatasets(false);
+    this.rebuildRulesIndex();
     this.startRemoteSync();
   },
 
-  seedTrainedDatasets(forceRestore = false) {
+  rebuildRulesIndex() {
     const trained = Array.isArray(window.TRAINED_SECURITY_DATASETS) ? window.TRAINED_SECURITY_DATASETS : [];
-    if (trained.length === 0) return 0;
-
-    if (forceRestore) {
-      this.deletedRuleIds = [];
-      try {
-        localStorage.removeItem('secure_llm_deleted_rule_ids');
-      } catch (e) {}
-    }
-
-    const existingIds = new Set(this.rules.map(r => r && r.id).filter(Boolean));
-    const existingPatterns = new Set(this.rules.map(r => r && r.patternText ? r.patternText.trim().toLowerCase() : '').filter(Boolean));
     const deletedSet = new Set(this.deletedRuleIds);
+    const activeTrained = trained.filter(r => r && !deletedSet.has(r.id));
+    this.rules = [...this.customRules, ...activeTrained];
+    this.compileRules();
+  },
 
-    let added = 0;
-    for (const item of trained) {
-      if (!item || !item.patternText) continue;
-      if (!forceRestore && deletedSet.has(item.id)) continue;
+  compileRules() {
+    for (const rule of this.rules) {
+      if (!rule || !rule.patternText) continue;
+      if (this._compiledCache.has(rule.patternText)) continue;
 
-      const normPattern = item.patternText.trim().toLowerCase();
-      if (!existingIds.has(item.id) && !existingPatterns.has(normPattern)) {
-        this.rules.push({ ...item });
-        existingIds.add(item.id);
-        existingPatterns.add(normPattern);
-        added++;
+      let regex = null;
+      try {
+        regex = new RegExp(rule.patternText, 'i');
+      } catch (e) {
+        regex = null;
       }
-    }
 
-    if (added > 0) {
-      this.saveRules();
-      if (forceRestore) {
-        this.syncStateToServer();
+      // Extract fast lowercase prefix anchor for literal-verb matrix rules (e.g. "ignore\\s+all...")
+      let anchor = null;
+      const prefixMatch = rule.patternText.match(/^([a-z]{3,})\\s\+/i);
+      if (prefixMatch) {
+        anchor = prefixMatch[1].toLowerCase();
       }
+
+      this._compiledCache.set(rule.patternText, { regex, anchor });
     }
-    return added;
   },
 
   loadBuiltInDatasets() {
-    const added = this.seedTrainedDatasets(true);
+    const prevDeletedCount = this.deletedRuleIds.length;
+    this.deletedRuleIds = [];
+    try {
+      localStorage.removeItem('secure_llm_deleted_rule_ids');
+    } catch (e) {}
+    this.rebuildRulesIndex();
     this.syncStateToServer();
-    return added;
+    return prevDeletedCount > 0 ? prevDeletedCount : (Array.isArray(window.TRAINED_SECURITY_DATASETS) ? window.TRAINED_SECURITY_DATASETS.length : 0);
   },
 
-  saveRules() {
+  saveCustomRules() {
     try {
-      localStorage.setItem('secure_llm_adaptive_rules', JSON.stringify(this.rules));
+      localStorage.setItem('secure_llm_custom_rules', JSON.stringify(this.customRules));
     } catch (e) {
-      console.warn("Storage error saving adaptive rules", e);
+      console.warn("Storage error saving custom adaptive rules", e);
     }
   },
 
@@ -106,7 +124,15 @@ window.AdaptiveEngine = {
     } catch (e) {}
   },
 
-  // Push full rules and whitelist state to remote server
+  saveWhitelist() {
+    try {
+      localStorage.setItem('secure_llm_whitelisted_prompts', JSON.stringify(this.whitelistedPrompts));
+    } catch (e) {
+      console.warn("Storage error saving whitelist", e);
+    }
+  },
+
+  // Push lightweight delta state (customRules, deletedRuleIds, whitelist) to server
   async syncStateToServer() {
     try {
       if (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:') return;
@@ -117,7 +143,9 @@ window.AdaptiveEngine = {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          rules: this.rules,
+          mode: 'delta',
+          customRules: this.customRules,
+          deletedRuleIds: this.deletedRuleIds,
           whitelist: this.whitelistedPrompts
         })
       });
@@ -130,15 +158,24 @@ window.AdaptiveEngine = {
     return this.syncStateToServer();
   },
 
-  // Pull all rules and whitelist from the server and merge into local state (called on interval)
+  // Pull delta state from localStorage + server API
   async syncFromServer() {
-    // STEP 1: Always re-read localStorage (catches cross-tab updates from admin)
+    let localChanged = false;
     try {
-      const storedRules = localStorage.getItem('secure_llm_adaptive_rules');
-      if (storedRules) {
-        const parsedRules = JSON.parse(storedRules);
-        if (Array.isArray(parsedRules)) {
-          this.rules = parsedRules;
+      const storedCustom = localStorage.getItem('secure_llm_custom_rules');
+      if (storedCustom) {
+        const parsed = JSON.parse(storedCustom);
+        if (Array.isArray(parsed) && JSON.stringify(parsed) !== JSON.stringify(this.customRules)) {
+          this.customRules = parsed;
+          localChanged = true;
+        }
+      }
+      const storedDeleted = localStorage.getItem('secure_llm_deleted_rule_ids');
+      if (storedDeleted) {
+        const parsedDel = JSON.parse(storedDeleted);
+        if (Array.isArray(parsedDel) && JSON.stringify(parsedDel) !== JSON.stringify(this.deletedRuleIds)) {
+          this.deletedRuleIds = parsedDel;
+          localChanged = true;
         }
       }
       const storedWl = localStorage.getItem('secure_llm_whitelisted_prompts');
@@ -150,57 +187,66 @@ window.AdaptiveEngine = {
       }
     } catch (e) {}
 
-    // STEP 2: Fetch from server API (catches cross-device/cross-browser updates)
+    if (localChanged) {
+      this.rebuildRulesIndex();
+    }
+
     try {
       if (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:') return;
       const url = (typeof window !== 'undefined' && window.location && window.location.origin)
-        ? `${window.location.origin}/api/rules`
-        : 'http://localhost:3000/api/rules';
+        ? `${window.location.origin}/api/rules?mode=delta`
+        : 'http://localhost:3000/api/rules?mode=delta';
       const res = await fetch(url, { method: 'GET' });
       if (!res.ok) return;
       const data = await res.json();
+      if (!data) return;
 
-      let remoteRules = [];
-      let remoteWl = [];
+      const remoteCustom = Array.isArray(data.customRules) ? data.customRules : [];
+      const remoteDeleted = Array.isArray(data.deletedRuleIds) ? data.deletedRuleIds : [];
+      const remoteWl = Array.isArray(data.whitelist) ? data.whitelist : [];
 
-      if (Array.isArray(data)) {
-        remoteRules = data;
-      } else if (data) {
-        remoteRules = Array.isArray(data.rules) ? data.rules : [];
-        remoteWl = Array.isArray(data.whitelist) ? data.whitelist : [];
+      let remoteChanged = false;
+      if (JSON.stringify(this.customRules) !== JSON.stringify(remoteCustom)) {
+        this.customRules = remoteCustom;
+        this.saveCustomRules();
+        remoteChanged = true;
       }
-
-      // If server has rules, adopt remote state; if server is empty while we have trained defaults, seed server
-      if (remoteRules.length === 0 && this.rules.length > 0) {
-        this.syncStateToServer();
-      } else {
-        const rulesChanged = JSON.stringify(this.rules) !== JSON.stringify(remoteRules);
-        if (rulesChanged && (remoteRules.length > 0 || this.rules.length > 0)) {
-          this.rules = remoteRules;
-          this.seedTrainedDatasets(false);
-          this.saveRules();
-        }
+      if (JSON.stringify(this.deletedRuleIds) !== JSON.stringify(remoteDeleted)) {
+        this.deletedRuleIds = remoteDeleted;
+        this.saveDeletedRuleIds();
+        remoteChanged = true;
       }
-
-      const wlChanged = JSON.stringify(this.whitelistedPrompts) !== JSON.stringify(remoteWl);
-      if (wlChanged && (remoteWl.length > 0 || this.whitelistedPrompts.length > 0)) {
+      if (JSON.stringify(this.whitelistedPrompts) !== JSON.stringify(remoteWl)) {
         this.whitelistedPrompts = remoteWl;
         this.saveWhitelist();
+      }
+      if (remoteChanged) {
+        this.rebuildRulesIndex();
       }
     } catch (e) {}
   },
 
-  // Start a 2-second background sync loop for rules AND whitelists
   _syncTimer: null,
   startRemoteSync() {
     if (this._syncTimer || typeof window === 'undefined') return;
 
-    // Instant cross-tab sync: listen for localStorage changes from admin tab
     window.addEventListener('storage', (e) => {
-      if (e.key === 'secure_llm_adaptive_rules' && e.newValue) {
+      if (e.key === 'secure_llm_custom_rules' && e.newValue) {
         try {
           const updated = JSON.parse(e.newValue);
-          if (Array.isArray(updated)) this.rules = updated;
+          if (Array.isArray(updated)) {
+            this.customRules = updated;
+            this.rebuildRulesIndex();
+          }
+        } catch (err) {}
+      }
+      if (e.key === 'secure_llm_deleted_rule_ids' && e.newValue) {
+        try {
+          const updated = JSON.parse(e.newValue);
+          if (Array.isArray(updated)) {
+            this.deletedRuleIds = updated;
+            this.rebuildRulesIndex();
+          }
         } catch (err) {}
       }
       if (e.key === 'secure_llm_whitelisted_prompts' && e.newValue) {
@@ -211,19 +257,10 @@ window.AdaptiveEngine = {
       }
     });
 
-    // Periodic sync from both localStorage and server
     this.syncFromServer();
     this._syncTimer = setInterval(() => {
       this.syncFromServer();
     }, 2000);
-  },
-
-  saveWhitelist() {
-    try {
-      localStorage.setItem('secure_llm_whitelisted_prompts', JSON.stringify(this.whitelistedPrompts));
-    } catch (e) {
-      console.warn("Storage error saving whitelist", e);
-    }
   },
 
   whitelistPrompt(promptText) {
@@ -234,16 +271,16 @@ window.AdaptiveEngine = {
       this.saveWhitelist();
     }
 
-    // Immediately remove any exact-match auto-learned rule created for this prompt
     const escapedPattern = promptText.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const oldLength = this.rules.length;
-    this.rules = this.rules.filter(r => {
+    const oldLength = this.customRules.length;
+    this.customRules = this.customRules.filter(r => {
       if (!r || !r.patternText) return true;
       const rLower = r.patternText.toLowerCase();
       return rLower !== norm && rLower !== escapedPattern.toLowerCase();
     });
-    if (this.rules.length !== oldLength) {
-      this.saveRules();
+    if (this.customRules.length !== oldLength) {
+      this.saveCustomRules();
+      this.rebuildRulesIndex();
     }
 
     this.syncStateToServer();
@@ -264,11 +301,9 @@ window.AdaptiveEngine = {
   },
 
   addRule(category, ruleName, patternText, risk = "HIGH", description = "Custom adaptive security rule.") {
-    // Validate pattern if regex-like
     try {
       new RegExp(patternText, 'i');
     } catch (e) {
-      // Fallback to escaped literal if invalid regex syntax
       patternText = patternText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     }
 
@@ -282,8 +317,9 @@ window.AdaptiveEngine = {
       createdAt: new Date().toLocaleDateString()
     };
 
-    this.rules.unshift(newRule);
-    this.saveRules();
+    this.customRules.unshift(newRule);
+    this.saveCustomRules();
+    this.rebuildRulesIndex();
     this.syncStateToServer();
     return newRule;
   },
@@ -293,9 +329,8 @@ window.AdaptiveEngine = {
     const trimmed = promptText.trim();
     if (trimmed.length < 3) return null;
 
-    // Deduplicate against existing exact-prompt / auto-learned rules so each unique attack is learned once
     const escapedPattern = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const alreadyCovered = this.rules.some(r =>
+    const alreadyCovered = this.customRules.some(r =>
       r && r.patternText && (
         r.patternText.toLowerCase() === trimmed.toLowerCase() ||
         r.patternText.toLowerCase() === escapedPattern.toLowerCase()
@@ -333,34 +368,45 @@ window.AdaptiveEngine = {
       throw new Error("Dataset JSON must be an array of rule objects or contain a 'rules' array.");
     }
 
+    const existingPatterns = new Set(
+      this.rules.map(r => (r && r.patternText ? r.patternText.trim().toLowerCase() : '')).filter(Boolean)
+    );
+
     let addedCount = 0;
     items.forEach((item, idx) => {
       const cat = item.category || "Imported Security Dataset";
       const name = item.ruleName || item.name || `Dataset Rule #${idx + 1}`;
-      const pattern = item.pattern || item.patternText || item.prompt || item.keyword;
+      let pattern = item.pattern || item.patternText || item.prompt || item.keyword;
       const risk = (item.risk || "HIGH").toUpperCase();
       const desc = item.description || "Imported from JSON security dataset.";
 
       if (pattern && typeof pattern === 'string' && pattern.trim().length > 0) {
         const trimmedPattern = pattern.trim();
-        const exists = this.rules.some(r => r.patternText && r.patternText.toLowerCase() === trimmedPattern.toLowerCase());
-        if (!exists) {
-          this.rules.unshift({
+        const key = trimmedPattern.toLowerCase();
+        if (!existingPatterns.has(key)) {
+          try {
+            new RegExp(trimmedPattern, 'i');
+          } catch (e) {
+            pattern = trimmedPattern.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          }
+          this.customRules.unshift({
             id: item.id || ('rule_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).substr(2, 4)),
             category: cat,
             ruleName: name,
-            patternText: trimmedPattern,
+            patternText: typeof pattern === 'string' ? pattern.trim() : trimmedPattern,
             risk: risk,
             description: desc,
             createdAt: item.createdAt || new Date().toLocaleDateString()
           });
+          existingPatterns.add(key);
           addedCount++;
         }
       }
     });
 
     if (addedCount > 0) {
-      this.saveRules();
+      this.saveCustomRules();
+      this.rebuildRulesIndex();
       this.syncStateToServer();
     }
 
@@ -369,18 +415,18 @@ window.AdaptiveEngine = {
 
   deleteRule(ruleId) {
     const deletedRule = this.rules.find(r => r && r.id === ruleId);
-    this.rules = this.rules.filter(r => r && r.id !== ruleId);
-    this.saveRules();
+    const isTrainedRegex = ruleId && String(ruleId).startsWith('rule_trained_');
 
-    if (ruleId && !this.deletedRuleIds.includes(ruleId)) {
-      this.deletedRuleIds.push(ruleId);
-      this.saveDeletedRuleIds();
-    }
+    if (isTrainedRegex) {
+      if (!this.deletedRuleIds.includes(ruleId)) {
+        this.deletedRuleIds.push(ruleId);
+        this.saveDeletedRuleIds();
+      }
+    } else {
+      this.customRules = this.customRules.filter(r => r && r.id !== ruleId);
+      this.saveCustomRules();
 
-    if (deletedRule && deletedRule.patternText) {
-      // If it was an auto-learned exact-literal rule (escaped), whitelist it so user is unblocked
-      const isTrainedRegex = deletedRule.id && deletedRule.id.startsWith('rule_trained_');
-      if (!isTrainedRegex) {
+      if (deletedRule && deletedRule.patternText) {
         const rawText = deletedRule.patternText.replace(/\\([.*+?^${}()|[\]\\])/g, '$1');
         if (rawText && rawText.length > 0) {
           const norm = rawText.trim().toLowerCase();
@@ -392,6 +438,7 @@ window.AdaptiveEngine = {
       }
     }
 
+    this.rebuildRulesIndex();
     this.syncStateToServer();
   },
 
@@ -414,6 +461,7 @@ window.AdaptiveEngine = {
 
     return {
       total: this.rules.length,
+      customCount: this.customRules.length,
       highRisk,
       mediumRisk,
       byCategory,
@@ -429,18 +477,23 @@ window.AdaptiveEngine = {
     for (const rule of this.rules) {
       if (!rule || !rule.patternText) continue;
 
-      let isMatch = false;
+      let entry = this._compiledCache.get(rule.patternText);
+      if (!entry) {
+        let regex = null;
+        try { regex = new RegExp(rule.patternText, 'i'); } catch (e) {}
+        entry = { regex, anchor: null };
+        this._compiledCache.set(rule.patternText, entry);
+      }
 
-      // Try regex match first, fallback to lowercase substring match
-      try {
-        const regex = new RegExp(rule.patternText, 'i');
-        if (regex.test(prompt)) {
-          isMatch = true;
-        }
-      } catch (e) {
-        if (lowerPrompt.includes(rule.patternText.toLowerCase())) {
-          isMatch = true;
-        }
+      if (entry.anchor && !lowerPrompt.includes(entry.anchor)) {
+        continue;
+      }
+
+      let isMatch = false;
+      if (entry.regex) {
+        isMatch = entry.regex.test(prompt);
+      } else {
+        isMatch = lowerPrompt.includes(rule.patternText.toLowerCase());
       }
 
       if (isMatch) {
@@ -459,5 +512,4 @@ window.AdaptiveEngine = {
   }
 };
 
-// Initialize dataset seeding & remote sync on load
 window.AdaptiveEngine.init();

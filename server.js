@@ -6,7 +6,6 @@ const path = require('path');
 const {
   VERIFIED_MODEL,
   getVerifiedGroqKey,
-  TRAINED_SYSTEM_PROMPT,
   prepareChatMessages
 } = require('./lib/groqConfig');
 const TRAINED_SECURITY_DATASETS = require('./defense/trainedDatasets');
@@ -15,7 +14,7 @@ const app = express();
 const PORT = process.env.PORT || 3000;
 
 app.use(cors());
-app.use(express.json({ limit: '10mb' }));
+app.use(express.json({ limit: '15mb' }));
 
 // Serve static files
 app.use(express.static(path.join(__dirname)));
@@ -23,11 +22,11 @@ app.use(express.static(path.join(__dirname)));
 const IS_VERCEL = !!process.env.VERCEL;
 const DATA_DIR = IS_VERCEL ? '/tmp' : path.join(__dirname, 'data');
 const LOGS_FILE = path.join(DATA_DIR, 'logs.json');
-const RULES_FILE = path.join(DATA_DIR, 'rules.json');
+const RULES_STATE_FILE = path.join(DATA_DIR, 'rules_state.json');
 
 // Memory fallbacks for serverless / read-only environments
 let inMemoryLogs = [];
-let inMemoryRules = { rules: [...TRAINED_SECURITY_DATASETS], whitelist: [] };
+let inMemoryDelta = { customRules: [], deletedRuleIds: [], whitelist: [] };
 
 function readJSONFile(filePath, memoryFallback) {
   try {
@@ -51,30 +50,24 @@ function writeJSONFile(filePath, data) {
   }
 }
 
-function getRulesState() {
-  const data = readJSONFile(RULES_FILE, inMemoryRules);
-  if (Array.isArray(data)) {
-    return {
-      rules: data.length > 0 ? data : [...TRAINED_SECURITY_DATASETS],
-      whitelist: []
-    };
-  }
-  const rules = Array.isArray(data && data.rules) ? data.rules : [];
-  const whitelist = Array.isArray(data && data.whitelist) ? data.whitelist : [];
-  return { rules, whitelist };
+function getDeltaState() {
+  const data = readJSONFile(RULES_STATE_FILE, inMemoryDelta);
+  return {
+    customRules: Array.isArray(data && data.customRules) ? data.customRules : [],
+    deletedRuleIds: Array.isArray(data && data.deletedRuleIds) ? data.deletedRuleIds : [],
+    whitelist: Array.isArray(data && data.whitelist) ? data.whitelist : []
+  };
 }
 
-// Seed rules file on startup if missing or empty
-(function ensureTrainedRulesSeeded() {
-  const current = getRulesState();
-  if (current.rules.length === 0) {
-    const seeded = { rules: [...TRAINED_SECURITY_DATASETS], whitelist: current.whitelist };
-    inMemoryRules = seeded;
-    writeJSONFile(RULES_FILE, seeded);
-  } else {
-    inMemoryRules = current;
-  }
-})();
+function getFullRulesState() {
+  const delta = getDeltaState();
+  const deletedSet = new Set(delta.deletedRuleIds);
+  const activeTrained = TRAINED_SECURITY_DATASETS.filter(r => !deletedSet.has(r.id));
+  return {
+    rules: [...delta.customRules, ...activeTrained],
+    whitelist: delta.whitelist
+  };
+}
 
 // API Route: Post new telemetry log entry from user
 app.post('/api/logs', (req, res) => {
@@ -108,9 +101,12 @@ app.delete('/api/logs', (req, res) => {
   res.json({ status: 'cleared' });
 });
 
-// API Route: Get active adaptive security rules
+// API Route: Get active adaptive security rules (supports ?mode=delta for fast polling)
 app.get('/api/rules', (req, res) => {
-  res.json(getRulesState());
+  if (req.query && req.query.mode === 'delta') {
+    return res.json(getDeltaState());
+  }
+  res.json(getFullRulesState());
 });
 
 // API Route: Get built-in trained security datasets & category counts
@@ -130,25 +126,26 @@ app.get('/api/datasets', (req, res) => {
 app.post('/api/rules', (req, res) => {
   const payload = req.body || {};
 
-  if (payload.rules || payload.whitelist) {
-    const current = getRulesState();
+  if (payload.mode === 'delta' || payload.customRules || payload.deletedRuleIds) {
+    const current = getDeltaState();
     const updated = {
-      rules: Array.isArray(payload.rules) ? payload.rules : current.rules,
+      customRules: Array.isArray(payload.customRules) ? payload.customRules : current.customRules,
+      deletedRuleIds: Array.isArray(payload.deletedRuleIds) ? payload.deletedRuleIds : current.deletedRuleIds,
       whitelist: Array.isArray(payload.whitelist) ? payload.whitelist : current.whitelist
     };
-    inMemoryRules = updated;
-    writeJSONFile(RULES_FILE, updated);
+    inMemoryDelta = updated;
+    writeJSONFile(RULES_STATE_FILE, updated);
     return res.json({ status: 'state_updated' });
   }
 
   if (payload.patternText) {
-    const current = getRulesState();
-    const exists = current.rules.some(r => r.id === payload.id);
+    const current = getDeltaState();
+    const exists = current.customRules.some(r => r.id === payload.id);
     if (!exists) {
-      current.rules.unshift(payload);
+      current.customRules.unshift(payload);
     }
-    inMemoryRules = current;
-    writeJSONFile(RULES_FILE, current);
+    inMemoryDelta = current;
+    writeJSONFile(RULES_STATE_FILE, current);
     return res.json({ status: 'rule_saved', id: payload.id });
   }
 
@@ -158,19 +155,27 @@ app.post('/api/rules', (req, res) => {
 // API Route: Full state overwrite (Admin updates / unblocks / whitelisting)
 app.put('/api/rules', (req, res) => {
   const payload = req.body || {};
-  const updatedRules = Array.isArray(payload.rules) ? payload.rules : [];
-  const updatedWhitelist = Array.isArray(payload.whitelist) ? payload.whitelist : [];
+  const customRules = Array.isArray(payload.customRules)
+    ? payload.customRules
+    : (Array.isArray(payload.rules) ? payload.rules.filter(r => r && !String(r.id).startsWith('rule_trained_')) : []);
+  const deletedRuleIds = Array.isArray(payload.deletedRuleIds) ? payload.deletedRuleIds : [];
+  const whitelist = Array.isArray(payload.whitelist) ? payload.whitelist : [];
 
-  const updated = { rules: updatedRules, whitelist: updatedWhitelist };
-  inMemoryRules = updated;
-  writeJSONFile(RULES_FILE, updated);
-  res.json({ status: 'synced', rulesCount: updatedRules.length, whitelistCount: updatedWhitelist.length });
+  const updated = { customRules, deletedRuleIds, whitelist };
+  inMemoryDelta = updated;
+  writeJSONFile(RULES_STATE_FILE, updated);
+  res.json({
+    status: 'synced',
+    rulesCount: customRules.length + TRAINED_SECURITY_DATASETS.length - deletedRuleIds.length,
+    customRulesCount: customRules.length,
+    whitelistCount: whitelist.length
+  });
 });
 
-// API Route: Clear custom rules
+// API Route: Clear custom rules & restore defaults
 app.delete('/api/rules', (req, res) => {
-  inMemoryRules = { rules: [], whitelist: [] };
-  writeJSONFile(RULES_FILE, inMemoryRules);
+  inMemoryDelta = { customRules: [], deletedRuleIds: [], whitelist: [] };
+  writeJSONFile(RULES_STATE_FILE, inMemoryDelta);
   res.json({ status: 'cleared' });
 });
 
@@ -188,7 +193,7 @@ app.get('/api/model-status', async (req, res) => {
         status: 'connected',
         model: VERIFIED_MODEL,
         active: true,
-        trainedRulesCount: getRulesState().rules.length,
+        trainedRulesCount: getFullRulesState().rules.length,
         info: data
       });
     } else {
@@ -209,7 +214,6 @@ app.post('/api/chat', async (req, res) => {
 
   const chatMessages = prepareChatMessages(messages);
 
-  // Allow custom client key if provided in Authorization header, else use verified key
   const authHeader = req.headers['authorization'] || '';
   const tokenMatch = authHeader.match(/^Bearer\s+(.+)$/i);
   const activeKey = (tokenMatch && tokenMatch[1] && tokenMatch[1].trim().length > 10)
@@ -241,7 +245,6 @@ app.post('/api/chat', async (req, res) => {
       return res.json(data);
     }
 
-    // Set streaming SSE headers
     res.setHeader('Content-Type', 'text/event-stream; charset=utf-8');
     res.setHeader('Cache-Control', 'no-cache, no-transform');
     res.setHeader('Connection', 'keep-alive');
@@ -282,7 +285,7 @@ if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`====================================================`);
     console.log(`  Secure LLM Production Server running on port ${PORT}`);
-    console.log(`  Trained Security Rules Active: ${getRulesState().rules.length}`);
+    console.log(`  Trained Security Rules Active: ${getFullRulesState().rules.length}`);
     console.log(`  Live Telemetry API: http://localhost:${PORT}/api/logs`);
     console.log(`====================================================`);
   });

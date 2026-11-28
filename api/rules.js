@@ -1,47 +1,32 @@
 // Vercel Serverless Function for /api/rules
-// Uses /tmp file storage to persist rules and whitelists across warm invocations,
-// seeded from the trained security datasets on cold start.
+// Persists custom rules, deleted built-in rule IDs, and whitelists in /tmp
+// while serving all 7,350+ trained dataset rules seamlessly.
 const fs = require('fs');
-const path = require('path');
 const TRAINED_SECURITY_DATASETS = require('../defense/trainedDatasets');
 
-const RULES_FILE = '/tmp/securellm_rules.json';
-const SEED_FILE = path.join(__dirname, '..', 'data', 'rules.json');
+const DELTA_FILE = '/tmp/securellm_rules_delta.json';
 
-function getSeedData() {
+function readDelta() {
   try {
-    if (fs.existsSync(SEED_FILE)) {
-      const parsed = JSON.parse(fs.readFileSync(SEED_FILE, 'utf8'));
-      if (parsed && Array.isArray(parsed.rules) && parsed.rules.length > 0) {
-        return { rules: parsed.rules, whitelist: parsed.whitelist || [] };
-      }
-    }
-  } catch (e) {}
-  return { rules: [...TRAINED_SECURITY_DATASETS], whitelist: [] };
-}
-
-function readData() {
-  try {
-    if (fs.existsSync(RULES_FILE)) {
-      const data = JSON.parse(fs.readFileSync(RULES_FILE, 'utf8'));
-      if (Array.isArray(data)) {
-        return { rules: data, whitelist: [] };
-      }
-      return { rules: data.rules || [], whitelist: data.whitelist || [] };
+    if (fs.existsSync(DELTA_FILE)) {
+      const data = JSON.parse(fs.readFileSync(DELTA_FILE, 'utf8'));
+      return {
+        customRules: Array.isArray(data && data.customRules) ? data.customRules : [],
+        deletedRuleIds: Array.isArray(data && data.deletedRuleIds) ? data.deletedRuleIds : [],
+        whitelist: Array.isArray(data && data.whitelist) ? data.whitelist : []
+      };
     }
   } catch (e) {
-    console.warn('Failed to read rules file:', e.message);
+    console.warn('Failed to read delta rules file:', e.message);
   }
-  const seeded = getSeedData();
-  writeData(seeded);
-  return seeded;
+  return { customRules: [], deletedRuleIds: [], whitelist: [] };
 }
 
-function writeData(data) {
+function writeDelta(data) {
   try {
-    fs.writeFileSync(RULES_FILE, JSON.stringify(data), 'utf8');
+    fs.writeFileSync(DELTA_FILE, JSON.stringify(data), 'utf8');
   } catch (e) {
-    console.warn('Failed to write rules file:', e.message);
+    console.warn('Failed to write delta rules file:', e.message);
   }
 }
 
@@ -60,40 +45,60 @@ module.exports = (req, res) => {
 
   if (req.method === 'PUT') {
     const payload = req.body || {};
-    const updatedRules = Array.isArray(payload.rules) ? payload.rules : [];
-    const updatedWhitelist = Array.isArray(payload.whitelist) ? payload.whitelist : [];
+    const customRules = Array.isArray(payload.customRules)
+      ? payload.customRules
+      : (Array.isArray(payload.rules) ? payload.rules.filter(r => r && !String(r.id).startsWith('rule_trained_')) : []);
+    const deletedRuleIds = Array.isArray(payload.deletedRuleIds) ? payload.deletedRuleIds : [];
+    const whitelist = Array.isArray(payload.whitelist) ? payload.whitelist : [];
 
-    writeData({ rules: updatedRules, whitelist: updatedWhitelist });
-    return res.status(200).json({ status: 'synced', rulesCount: updatedRules.length, whitelistCount: updatedWhitelist.length });
+    writeDelta({ customRules, deletedRuleIds, whitelist });
+    return res.status(200).json({
+      status: 'synced',
+      rulesCount: customRules.length + TRAINED_SECURITY_DATASETS.length - deletedRuleIds.length,
+      customRulesCount: customRules.length,
+      whitelistCount: whitelist.length
+    });
   }
 
   if (req.method === 'POST') {
     const payload = req.body || {};
 
-    if (payload.rules || payload.whitelist) {
-      const current = readData();
-      const newRules = Array.isArray(payload.rules) ? payload.rules : current.rules;
-      const newWhitelist = Array.isArray(payload.whitelist) ? payload.whitelist : current.whitelist;
-      writeData({ rules: newRules, whitelist: newWhitelist });
+    if (payload.mode === 'delta' || payload.customRules || payload.deletedRuleIds) {
+      const current = readDelta();
+      const updated = {
+        customRules: Array.isArray(payload.customRules) ? payload.customRules : current.customRules,
+        deletedRuleIds: Array.isArray(payload.deletedRuleIds) ? payload.deletedRuleIds : current.deletedRuleIds,
+        whitelist: Array.isArray(payload.whitelist) ? payload.whitelist : current.whitelist
+      };
+      writeDelta(updated);
       return res.status(200).json({ status: 'state_updated' });
     }
 
     if (payload.patternText) {
-      const current = readData();
-      const exists = current.rules.some(r => r.id === payload.id);
+      const current = readDelta();
+      const exists = current.customRules.some(r => r.id === payload.id);
       if (!exists) {
-        current.rules.unshift(payload);
-        writeData(current);
+        current.customRules.unshift(payload);
+        writeDelta(current);
       }
     }
     return res.status(200).json({ status: 'rule_saved', id: payload.id || null });
   }
 
   if (req.method === 'DELETE') {
-    writeData({ rules: [], whitelist: [] });
+    writeDelta({ customRules: [], deletedRuleIds: [], whitelist: [] });
     return res.status(200).json({ status: 'cleared' });
   }
 
-  const current = readData();
-  return res.status(200).json(current);
+  const delta = readDelta();
+  if (req.query && req.query.mode === 'delta') {
+    return res.status(200).json(delta);
+  }
+
+  const deletedSet = new Set(delta.deletedRuleIds);
+  const activeTrained = TRAINED_SECURITY_DATASETS.filter(r => !deletedSet.has(r.id));
+  return res.status(200).json({
+    rules: [...delta.customRules, ...activeTrained],
+    whitelist: delta.whitelist
+  });
 };

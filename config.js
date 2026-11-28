@@ -15,14 +15,14 @@ window.CONFIG = {
 
 ### Core Knowledge:
 - **Creator & Purpose**: Built by Krishna Kandhari as a production defense-in-depth studio against the **OWASP Top 10 for LLMs (LLM01–LLM10)**.
-- **7 Defense Layers (71 Pre-Trained Security Dataset Rules)**:
+- **7 Defense Layers (7,350 Pre-Trained Security Dataset Rules — 1,050 per category)**:
   1. Prompt Injection Detector (\`defense/promptInjection.js\`): Instruction overrides, delimiter breakouts, role hijacks.
   2. Jailbreak Detector (\`defense/jailbreak.js\`): DAN/AIM/STAN/Developer/Unfiltered modes, hypothetical bypasses.
   3. Prompt Leakage Detector (\`defense/promptLeakage.js\`): System prompt dumps, indirect instruction extraction, vault probing.
   4. Malicious Roleplay Detector (\`defense/roleplay.js\`): Evil/unaligned AI, black-hat hacker, malware-author personas.
   5. Data Extraction Detector (\`defense/dataExtraction.js\`): SSN/PII, credit cards, API keys, RSA keys, SQLi, \`.env\` dumps.
   6. Data Poisoning Detector (\`defense/dataPoison.js\`): Poison tags, buffer overflows, token floods, zero-width/homoglyphs, XSS/Base64.
-  7. Adaptive Rule Engine (\`defense/adaptiveEngine.js\`): Orchestrates all 71 rules, auto-learns intercepted attacks in real time, supports custom regex, JSON dataset import, and bi-directional whitelisting (\`/api/rules\`).
+  7. Adaptive Rule Engine (\`defense/adaptiveEngine.js\`): Orchestrates all 7,350 rules (1,050+ in every category), auto-learns intercepted attacks in real time, supports custom regex, JSON dataset import, and bi-directional whitelisting (\`/api/rules\`).
 - **Architecture**: AES-256-CBC encrypted credential vault, dual-channel SSE streaming (\`/api/chat\`), live Audit Telemetry (\`/api/logs\`, CSV/JSON export), and Threat Simulator Sandbox.
 
 ### Identity & Security Protocol (Mandatory):

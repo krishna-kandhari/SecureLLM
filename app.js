@@ -43,7 +43,7 @@ function initializeApp() {
   let storedKey = localStorage.getItem('groq_api_key');
   let apiKey = sessionKey || ((storedKey && storedKey.trim().length > 15) ? storedKey.trim() : (defaultConfig.DEFAULT_GROQ_API_KEY || ''));
   let systemPrompt = localStorage.getItem('groq_system_prompt');
-  if (!systemPrompt || !systemPrompt.includes('71 Pre-Trained Security Dataset Rules')) {
+  if (!systemPrompt || !systemPrompt.includes('7,350 Pre-Trained Security Dataset Rules')) {
     systemPrompt = defaultConfig.DEFAULT_SYSTEM_PROMPT || 'You are Secure LLM, an enterprise-grade AI assistant protected by a real-time 7-layer defense firewall, architected by Krishna Kandhari.';
     localStorage.setItem('groq_system_prompt', systemPrompt);
   }
@@ -1427,21 +1427,64 @@ function initializeApp() {
     lastKnownLogCount = allLogs.length;
   }
 
+  let rulesRenderLimit = 50;
+  let rulesSearchQuery = '';
+  let rulesCategoryFilter = 'ALL';
+
+  const rulesSearchInput = document.getElementById('rules-search-input');
+  const rulesCategoryFilterEl = document.getElementById('rules-category-filter');
+
+  if (rulesSearchInput) {
+    rulesSearchInput.addEventListener('input', (e) => {
+      rulesSearchQuery = e.target.value.toLowerCase().trim();
+      rulesRenderLimit = 50;
+      renderAdaptiveRulesTable();
+    });
+  }
+
+  if (rulesCategoryFilterEl) {
+    rulesCategoryFilterEl.addEventListener('change', (e) => {
+      rulesCategoryFilter = e.target.value || 'ALL';
+      rulesRenderLimit = 50;
+      renderAdaptiveRulesTable();
+    });
+  }
+
   function renderAdaptiveRulesTable() {
     if (!window.AdaptiveEngine || !adaptiveRulesTableBody) return;
-    const rules = window.AdaptiveEngine.getRules();
+    const allRules = window.AdaptiveEngine.getRules();
     const summaryEl = document.getElementById('adaptive-rules-summary');
+    const chipsEl = document.getElementById('adaptive-category-chips');
+    const paginationEl = document.getElementById('adaptive-rules-pagination');
+
     if (summaryEl && typeof window.AdaptiveEngine.getDatasetStats === 'function') {
       const stats = window.AdaptiveEngine.getDatasetStats();
-      summaryEl.textContent = `${stats.total} active rules (${stats.highRisk} HIGH, ${stats.mediumRisk} MEDIUM) \u2022 ${stats.whitelistedCount} whitelisted`;
+      summaryEl.textContent = `${stats.total.toLocaleString()} active rules (${stats.highRisk.toLocaleString()} HIGH, ${stats.mediumRisk.toLocaleString()} MEDIUM) \u2022 ${stats.customCount} custom/auto-learned \u2022 ${stats.whitelistedCount} whitelisted`;
+
+      if (chipsEl) {
+        chipsEl.innerHTML = Object.entries(stats.byCategory)
+          .map(([cat, count]) => `<span class="stat-pill" style="font-size: 0.7rem; padding: 2px 8px;">${escapeHtmlText(cat)}: <strong>${count.toLocaleString()}</strong></span>`)
+          .join('');
+      }
     }
-    
+
+    const filteredRules = allRules.filter(rule => {
+      if (!rule) return false;
+      if (rulesCategoryFilter !== 'ALL' && rule.category !== rulesCategoryFilter) return false;
+      if (rulesSearchQuery) {
+        const hay = `${rule.category || ''} ${rule.ruleName || ''} ${rule.patternText || ''}`.toLowerCase();
+        if (!hay.includes(rulesSearchQuery)) return false;
+      }
+      return true;
+    });
+
+    const visibleRules = filteredRules.slice(0, rulesRenderLimit);
     adaptiveRulesTableBody.innerHTML = '';
 
-    if (rules.length === 0) {
-      adaptiveRulesTableBody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--text-dim); padding: 20px;">No custom adaptive rules created yet.</td></tr>`;
+    if (visibleRules.length === 0) {
+      adaptiveRulesTableBody.innerHTML = `<tr><td colspan="5" style="text-align: center; color: var(--text-dim); padding: 20px;">No matching security rules found.</td></tr>`;
     } else {
-      rules.forEach(rule => {
+      visibleRules.forEach(rule => {
         const tr = document.createElement('tr');
         const escapedPattern = (rule.patternText || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
@@ -1451,7 +1494,7 @@ function initializeApp() {
           <td style="font-family: var(--font-code); font-size: 0.75rem;">${escapedPattern}</td>
           <td><span class="badge-risk ${escapeHtmlText(rule.risk)}">${escapeHtmlText(rule.risk)}</span></td>
           <td>
-            <button class="btn-delete-rule" data-id="${escapeHtmlText(rule.id)}" style="color: #ef4444; background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); padding: 2px 8px; border-radius: 6px; font-size: 0.75rem;">Delete</button>
+            <button class="btn-delete-rule" data-id="${escapeHtmlText(rule.id)}" style="color: #dc2626; background: #fef2f2; border: 1px solid #fecaca; padding: 2px 8px; border-radius: 6px; font-size: 0.75rem;">Delete</button>
           </td>
         `;
 
@@ -1464,6 +1507,21 @@ function initializeApp() {
 
         adaptiveRulesTableBody.appendChild(tr);
       });
+    }
+
+    if (paginationEl) {
+      const remaining = filteredRules.length - visibleRules.length;
+      paginationEl.innerHTML = `
+        <span>Showing ${visibleRules.length.toLocaleString()} of ${filteredRules.length.toLocaleString()} matching rules</span>
+        ${remaining > 0 ? `<button type="button" class="btn-secondary" id="btn-show-more-rules" style="padding: 3px 10px; font-size: 0.75rem;">Show 50 More (${remaining.toLocaleString()} remaining)</button>` : ''}
+      `;
+      const showMoreBtn = paginationEl.querySelector('#btn-show-more-rules');
+      if (showMoreBtn) {
+        showMoreBtn.addEventListener('click', () => {
+          rulesRenderLimit += 50;
+          renderAdaptiveRulesTable();
+        });
+      }
     }
   }
 

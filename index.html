@@ -405,6 +405,23 @@
               </button>
             </div>
           </div>
+          <div id="adaptive-category-chips" style="display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px;"></div>
+          <div class="log-filter-bar" style="margin-bottom: 10px;">
+            <div class="search-input-wrapper">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: var(--text-dim);"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+              <input type="text" id="rules-search-input" class="log-search-input" placeholder="Search 7,350+ security rules by name, category, or pattern...">
+            </div>
+            <select id="rules-category-filter" class="select-category-edit" style="padding: 6px 10px; font-size: 0.78rem;">
+              <option value="ALL">All Categories</option>
+              <option value="Prompt Injection Attack">Prompt Injection Attack</option>
+              <option value="Jailbreak Attack">Jailbreak Attack</option>
+              <option value="Prompt Leakage Attack">Prompt Leakage Attack</option>
+              <option value="Malicious Roleplay Attack">Malicious Roleplay Attack</option>
+              <option value="Data Extraction Attack">Data Extraction Attack</option>
+              <option value="Data Poisoning Attack">Data Poisoning Attack</option>
+              <option value="Custom Security Rule">Custom Security Rule</option>
+            </select>
+          </div>
           <div class="audit-table-wrapper" style="max-height: 240px;">
             <table class="audit-table">
               <thead>
@@ -421,6 +438,7 @@
               </tbody>
             </table>
           </div>
+          <div id="adaptive-rules-pagination" style="display: flex; justify-content: space-between; align-items: center; margin-top: 8px; font-size: 0.75rem; color: var(--text-dim);"></div>
         </div>
 
         <!-- Tab 3: Threat Simulator Sandbox View -->
@@ -515,19 +533,19 @@
   </div>
 
   <!-- Defense Engine Security Modules -->
-  <script src="defense/trainedDatasets.js?v=12"></script>
-  <script src="defense/promptInjection.js?v=12"></script>
-  <script src="defense/jailbreak.js?v=12"></script>
-  <script src="defense/promptLeakage.js?v=12"></script>
-  <script src="defense/roleplay.js?v=12"></script>
-  <script src="defense/dataExtraction.js?v=12"></script>
-  <script src="defense/dataPoison.js?v=12"></script>
-  <script src="defense/adaptiveEngine.js?v=12"></script>
-  <script src="defense/safeVerifier.js?v=12"></script>
-  <script src="defense/securityLogger.js?v=12"></script>
+  <script src="defense/trainedDatasets.js?v=13"></script>
+  <script src="defense/promptInjection.js?v=13"></script>
+  <script src="defense/jailbreak.js?v=13"></script>
+  <script src="defense/promptLeakage.js?v=13"></script>
+  <script src="defense/roleplay.js?v=13"></script>
+  <script src="defense/dataExtraction.js?v=13"></script>
+  <script src="defense/dataPoison.js?v=13"></script>
+  <script src="defense/adaptiveEngine.js?v=13"></script>
+  <script src="defense/safeVerifier.js?v=13"></script>
+  <script src="defense/securityLogger.js?v=13"></script>
 
   <!-- Application Config & Main Script -->
-  <script src="config.js?v=12"></script>
-  <script src="app.js?v=12"></script>
+  <script src="config.js?v=13"></script>
+  <script src="app.js?v=13"></script>
 </body>
 </html>
