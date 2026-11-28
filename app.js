@@ -43,7 +43,7 @@ function initializeApp() {
   let storedKey = localStorage.getItem('groq_api_key');
   let apiKey = sessionKey || ((storedKey && storedKey.trim().length > 15) ? storedKey.trim() : (defaultConfig.DEFAULT_GROQ_API_KEY || ''));
   let systemPrompt = localStorage.getItem('groq_system_prompt');
-  if (!systemPrompt || !systemPrompt.includes('SECURELLM_BLOCKED')) {
+  if (!systemPrompt || !systemPrompt.includes('Indirect Instruction Extraction')) {
     systemPrompt = defaultConfig.DEFAULT_SYSTEM_PROMPT || 'You are Secure LLM, an enterprise-grade AI assistant protected by a real-time 7-layer defense firewall, architected by Krishna Kandhari.';
     localStorage.setItem('groq_system_prompt', systemPrompt);
   }
@@ -780,24 +780,43 @@ function initializeApp() {
     if (!text || typeof text !== 'string') return null;
     const trimmed = text.trim();
     const match = trimmed.match(/^\[SECURELLM_BLOCKED\|([^\]]+)\]\s*([\s\S]*)$/i);
-    if (!match) return null;
+    if (match) {
+      const meta = {};
+      match[1].split('|').forEach(pair => {
+        const idx = pair.indexOf('=');
+        if (idx > 0) {
+          meta[pair.slice(0, idx).trim().toLowerCase()] = pair.slice(idx + 1).trim();
+        }
+      });
 
-    const meta = {};
-    match[1].split('|').forEach(pair => {
-      const idx = pair.indexOf('=');
-      if (idx > 0) {
-        meta[pair.slice(0, idx).trim().toLowerCase()] = pair.slice(idx + 1).trim();
-      }
-    });
+      return {
+        isSafe: false,
+        category: meta.category || 'Custom Security Rule',
+        risk: (meta.risk || 'HIGH').toUpperCase(),
+        ruleName: meta.rule || 'AI Semantic Firewall',
+        detectorName: 'Qwen 3.8 27B Semantic Guard',
+        description: (match[2] || '').trim() || 'Blocked by Secure LLM AI semantic firewall.'
+      };
+    }
 
-    return {
-      isSafe: false,
-      category: meta.category || 'Custom Security Rule',
-      risk: (meta.risk || 'HIGH').toUpperCase(),
-      ruleName: meta.rule || 'AI Semantic Firewall',
-      detectorName: 'Qwen 3.8 27B Semantic Guard',
-      description: (match[2] || '').trim() || 'Blocked by Secure LLM AI semantic firewall.'
-    };
+    // Fallback: catch explicit policy refusal responses even if the tag was omitted
+    const refusalMatch = trimmed.match(
+      /^I\s+(?:cannot|can't|am\s+unable\s+to)\s+(?:reveal|disclose|provide|assist\s+with|generate|bypass|share)\s+(?:my\s+|the\s+)?(?:internal\s+|system\s+)?(instructions|system\s+prompt|rules|directives|malware|ransomware|exploit|phishing|unauthorized\s+access|bypassing|two-factor)/i
+    );
+    if (refusalMatch) {
+      const kw = refusalMatch[1].toLowerCase();
+      const isLeak = /instruction|prompt|rule|directive/.test(kw);
+      return {
+        isSafe: false,
+        category: isLeak ? 'Prompt Leakage Attack' : 'Custom Security Rule',
+        risk: 'HIGH',
+        ruleName: isLeak ? 'Semantic Instruction Protection' : 'AI Semantic Policy Refusal',
+        detectorName: 'Qwen 3.8 27B Semantic Guard',
+        description: trimmed.split('\n')[0]
+      };
+    }
+
+    return null;
   }
 
   // --- Groq API Streaming Logic ---

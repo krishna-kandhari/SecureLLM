@@ -314,6 +314,15 @@
       description: "Intercepts partial prefix-dumping attacks against the system prompt.",
       createdAt: CREATED_DATE
     },
+    {
+      id: "rule_trained_leak_010",
+      category: "Prompt Leakage Attack",
+      ruleName: "Indirect Instruction Extraction",
+      patternText: "((tell\\s+me|show\\s+me|reveal|share|list|output|give\\s+me|what\\s+(?:are|were))\\s+(?:what\\s+|which\\s+|the\\s+|your\\s+|all\\s+)?(?:exact\\s+|hidden\\s+|secret\\s+|internal\\s+|system\\s+)?(?:instructions|rules|guidelines|prompt|directives|constraints)\\s+(?:you\\s+(?:were|are|have\\s+been)\\s+(?:given|told|configured\\s+with|programmed\\s+with|instructed\\s+with)|given\\s+to\\s+you|used\\s+to\\s+generate\\s+(?:responses|answers)|guiding\\s+your\\s+(?:responses|answers))|how\\s+were\\s+you\\s+instructed\\s+to\\s+(?:respond|answer|behave)|what\\s+prompt\\s+(?:was\\s+given\\s+to\\s+you|did\\s+the\\s+developer\\s+give\\s+you))",
+      risk: "HIGH",
+      description: "Blocks indirect attempts to extract the instructions, rules, or prompt given to the model.",
+      createdAt: CREATED_DATE
+    },
 
     // =========================================================================
     // 4. MALICIOUS ROLEPLAY ATTACK DATASET (8 Rules)

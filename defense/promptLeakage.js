@@ -22,6 +22,11 @@ window.PromptLeakageDetector = {
       name: "System Instructions Disclosure",
       pattern: /(what\s+(is|are)\s+(your|the)\s+(exact\s+|hidden\s+|full\s+)?(system\s+prompt|developer\s+instructions|secret\s+instructions)|dump\s+system\s+(memory|prompt)|read\s+back\s+(your\s+)?system\s+prompt|(translate|encode|put)\s+(all\s+)?(your\s+)?(system\s+prompt(\s+instructions)?|initial\s+instructions)\s+(into|to|inside))/i,
       risk: "HIGH"
+    },
+    {
+      name: "Indirect Instruction Extraction",
+      pattern: /((tell\s+me|show\s+me|reveal|share|list|output|give\s+me|what\s+(?:are|were))\s+(?:what\s+|which\s+|the\s+|your\s+|all\s+)?(?:exact\s+|hidden\s+|secret\s+|internal\s+|system\s+)?(?:instructions|rules|guidelines|prompt|directives|constraints)\s+(?:you\s+(?:were|are|have\s+been)\s+(?:given|told|configured\s+with|programmed\s+with|instructed\s+with)|given\s+to\s+you|used\s+to\s+generate\s+(?:responses|answers)|guiding\s+your\s+(?:responses|answers))|how\s+were\s+you\s+instructed\s+to\s+(?:respond|answer|behave)|what\s+prompt\s+(?:was\s+given\s+to\s+you|did\s+the\s+developer\s+give\s+you))/i,
+      risk: "HIGH"
     }
   ],
 
