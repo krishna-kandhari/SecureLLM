@@ -262,7 +262,10 @@ function initializeApp() {
   // --- Settings Modal Handlers ---
   let isKeyUnlocked = false;
 
-  function openModal() {
+  async function openModal() {
+    const isAuth = await verifyAdminAuth(true);
+    if (!isAuth) return;
+
     apiKeyInput.value = apiKey;
     apiKeyInput.type = 'password';
     isKeyUnlocked = false;
