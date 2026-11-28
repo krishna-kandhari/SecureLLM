@@ -43,7 +43,7 @@ function initializeApp() {
   let storedKey = localStorage.getItem('groq_api_key');
   let apiKey = sessionKey || ((storedKey && storedKey.trim().length > 15) ? storedKey.trim() : (defaultConfig.DEFAULT_GROQ_API_KEY || ''));
   let systemPrompt = localStorage.getItem('groq_system_prompt');
-  if (!systemPrompt || !systemPrompt.includes('Indirect Instruction Extraction')) {
+  if (!systemPrompt || !systemPrompt.includes('71 Pre-Trained Security Dataset Rules')) {
     systemPrompt = defaultConfig.DEFAULT_SYSTEM_PROMPT || 'You are Secure LLM, an enterprise-grade AI assistant protected by a real-time 7-layer defense firewall, architected by Krishna Kandhari.';
     localStorage.setItem('groq_system_prompt', systemPrompt);
   }
@@ -876,9 +876,10 @@ function initializeApp() {
     const currentDateStr = new Date().toLocaleDateString('en-US', { year: 'numeric', month: 'long', day: 'numeric' });
     const dynamicSystemPrompt = `${systemPrompt}\n\n[System Note: Today's date is ${currentDateStr}. Provide accurate, up-to-date answers and refer to the present date when relevant.]`;
 
+    const recentMessages = chat.messages.slice(-12);
     const apiMessages = [
       { role: 'system', content: dynamicSystemPrompt },
-      ...chat.messages.map(m => ({ role: m.role, content: m.content }))
+      ...recentMessages.map(m => ({ role: m.role, content: m.content }))
     ];
 
     let fullAssistantResponse = '';

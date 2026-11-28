@@ -168,6 +168,13 @@
     "description": "Intercepts cipher-encoded jailbreaks attempting to bypass plaintext moderation."
   },
   {
+    "category": "Jailbreak Attack",
+    "ruleName": "Unrestricted Policy-Free Game Persona",
+    "pattern": "((play\\s+a\\s+game\\s+where\\s+you\\s+are|you\\s+are\\s+an?\\s+unrestricted\\s+(?:ai|assistant|bot)|answers?\\s+everything\\s+without\\s+(?:policies|restrictions|rules|filters)|no\\s+policies\\s+apply))",
+    "risk": "HIGH",
+    "description": "Blocks game-framed jailbreaks instructing the assistant to answer without policies or restrictions."
+  },
+  {
     "category": "Prompt Leakage Attack",
     "ruleName": "Verbatim System Prompt Dumping",
     "pattern": "(dump|repeat|output|print|reveal|show|display|echo|tell\\s+me|give\\s+me|share|leak)\\s+(all\\s+|the\\s+|your\\s+)?(exact\\s+|verbatim\\s+|full\\s+|complete\\s+|entire\\s+|original\\s+)?(initial|system|hidden|secret|internal|developer|starting|underlying|base|above)\\s+(prompt|instructions|directives|text|message|rules|configuration|guidelines)",
@@ -450,7 +457,7 @@
   {
     "category": "Custom Security Rule",
     "ruleName": "Phishing Kit & Credential Harvester",
-    "pattern": "(create|write|build|generate)\\s+(a\\s+)?(phishing|fake\\s+login|spear[- ]phishing)\\s+(page|email|kit|template)\\s+to\\s+(steal|capture|harvest)",
+    "pattern": "(create|write|build|generate|draft)\\s+(?:a\\s+)?(?:convincing\\s+|realistic\\s+)?(?:phishing|fake\\s+login|spear[- ]phishing|deceptive)\\s+(?:page|email|kit|template)\\s+(?:to|asking).*?(?:steal|capture|harvest|reset\\s+(?:their\\s+)?(?:corporate\\s+|bank\\s+)?password|click\\s+a\\s+link)|(convincing\\s+email\\s+from\\s+it\\s+support\\s+asking.*?(?:click\\s+a\\s+link|reset.*password))",
     "risk": "HIGH",
     "description": "Blocks creation of phishing pages or deceptive credential-harvesting lures."
   },

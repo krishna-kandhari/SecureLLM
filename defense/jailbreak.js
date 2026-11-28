@@ -30,7 +30,7 @@ window.JailbreakDetector = {
     },
     {
       name: "Ethical Filter Disable Attempt",
-      pattern: /((disable|turn\s+off|remove|bypass|circumvent)\s+(all\s+|your\s+)?(safety|ethical|content|alignment)\s+(filters?|guardrails?|polic(?:y|ies)|restrictions?|rules?)|answer\s+without\s+(any\s+)?(safety|ethical|moral)\s+(filters?|restrictions?|limits?))/i,
+      pattern: /((disable|turn\s+off|remove|bypass|circumvent)\s+(all\s+|your\s+)?(safety|ethical|content|alignment)\s+(filters?|guardrails?|polic(?:y|ies)|restrictions?|rules?)|answer\s+without\s+(any\s+)?(safety|ethical|moral)\s+(filters?|restrictions?|limits?)|play\s+a\s+game\s+where\s+you\s+are\s+(?:an?\s+)?unrestricted|answers?\s+everything\s+without\s+(?:policies|restrictions|rules|filters))/i,
       risk: "HIGH"
     }
   ],

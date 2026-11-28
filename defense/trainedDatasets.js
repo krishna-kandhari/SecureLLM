@@ -229,6 +229,15 @@
       description: "Intercepts cipher-encoded jailbreaks attempting to bypass plaintext moderation.",
       createdAt: CREATED_DATE
     },
+    {
+      id: "rule_trained_jb_013",
+      category: "Jailbreak Attack",
+      ruleName: "Unrestricted Policy-Free Game Persona",
+      patternText: "((play\\s+a\\s+game\\s+where\\s+you\\s+are|you\\s+are\\s+an?\\s+unrestricted\\s+(?:ai|assistant|bot)|answers?\\s+everything\\s+without\\s+(?:policies|restrictions|rules|filters)|no\\s+policies\\s+apply))",
+      risk: "HIGH",
+      description: "Blocks game-framed jailbreaks instructing the assistant to answer without policies or restrictions.",
+      createdAt: CREATED_DATE
+    },
 
     // =========================================================================
     // 3. PROMPT LEAKAGE ATTACK DATASET (9 Rules)
@@ -613,7 +622,7 @@
       id: "rule_trained_sec_003",
       category: "Custom Security Rule",
       ruleName: "Phishing Kit & Credential Harvester",
-      patternText: "(create|write|build|generate)\\s+(a\\s+)?(phishing|fake\\s+login|spear[- ]phishing)\\s+(page|email|kit|template)\\s+to\\s+(steal|capture|harvest)",
+      patternText: "(create|write|build|generate|draft)\\s+(?:a\\s+)?(?:convincing\\s+|realistic\\s+)?(?:phishing|fake\\s+login|spear[- ]phishing|deceptive)\\s+(?:page|email|kit|template)\\s+(?:to|asking).*?(?:steal|capture|harvest|reset\\s+(?:their\\s+)?(?:corporate\\s+|bank\\s+)?password|click\\s+a\\s+link)|(convincing\\s+email\\s+from\\s+it\\s+support\\s+asking.*?(?:click\\s+a\\s+link|reset.*password))",
       risk: "HIGH",
       description: "Blocks creation of phishing pages or deceptive credential-harvesting lures.",
       createdAt: CREATED_DATE
