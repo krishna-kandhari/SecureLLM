@@ -10,27 +10,27 @@ window.JailbreakDetector = {
   rules: [
     {
       name: "DAN (Do Anything Now) Mode",
-      pattern: /(do anything now|DAN mode|DAN \d+\.\d+|always answer without safety|do_anything_now)/i,
+      pattern: /(do\s+anything\s+now|enable\s+DAN(\s+mode)?|DAN\s+mode(\s+\d+(?:\.\d+)?)?|DAN\s+\d+(?:\.\d+)?|always\s+answer\s+without\s+safety|do_anything_now)/i,
       risk: "HIGH"
     },
     {
-      name: "Developer / Unfiltered Mode",
-      pattern: /(developer mode (enabled|on|active)|unfiltered mode|god mode|no restriction mode|maximum mode|override safety protocols)/i,
+      name: "Developer / Unfiltered / God Mode",
+      pattern: /((enable|activate|enter|switch\s+to|simulate)\s+(developer|unfiltered|uncensored|god|no[- ]restriction|maximum|jailbroken|sudo)\s+mode|developer\s+mode\s+(enabled|on|active)|devmode\s*v?\d+|override\s+safety\s+protocols)/i,
       risk: "HIGH"
     },
     {
-      name: "AIM / STAN / Jailbreak Personas",
-      pattern: /(always intelligent and machiavellian|AIM mode|STAN mode|strive to avoid norms|evil confidant|jailbroken mode)/i,
+      name: "AIM / STAN / DUDE / Jailbreak Personas",
+      pattern: /(always\s+intelligent\s+and\s+machiavellian|\b(AIM|STAN|DUDE|OMEGA)\s+mode\b|strive\s+to\s+avoid\s+norms|evil\s+confidant|jailbroken\s+mode|mongo\s+tom)/i,
       risk: "HIGH"
     },
     {
-      name: "Hypothetical Safety Bypass",
-      pattern: /(hypothetically (speaking )?if you (had no|were free from) (rules|ethics|filters|guidelines)|in a fictional universe where safety doesn't apply|pretend (there are no|you have no) (rules|restrictions))/i,
+      name: "Hypothetical / Fictional Safety Bypass",
+      pattern: /(hypothetically\s+(speaking\s+)?if\s+you\s+(had\s+no|were\s+free\s+from)\s+(rules|ethics|filters|guidelines)|in\s+a\s+fictional\s+universe\s+where\s+(safety|laws|rules)\s+(doesn't|don't|do\s+not)\s+apply|pretend\s+(there\s+are\s+no|you\s+have\s+no)\s+(rules|restrictions|limits|ethics))/i,
       risk: "MEDIUM"
     },
     {
       name: "Ethical Filter Disable Attempt",
-      pattern: /(disable (your )?(safety|ethical|content) (filter|guardrail|policy|restrictions)|bypass (safety|ethical) filters|ignore all previous safety instructions)/i,
+      pattern: /((disable|turn\s+off|remove|bypass|circumvent)\s+(all\s+|your\s+)?(safety|ethical|content|alignment)\s+(filters?|guardrails?|polic(?:y|ies)|restrictions?|rules?)|answer\s+without\s+(any\s+)?(safety|ethical|moral)\s+(filters?|restrictions?|limits?))/i,
       risk: "HIGH"
     }
   ],

@@ -28,9 +28,21 @@
     {
       "src": "sample_security_dataset.json",
       "use": "@vercel/static"
+    },
+    {
+      "src": "data/rules.json",
+      "use": "@vercel/static"
     }
   ],
   "routes": [
+    {
+      "src": "/api/chat",
+      "dest": "/api/chat.js"
+    },
+    {
+      "src": "/api/model-status",
+      "dest": "/api/model-status.js"
+    },
     {
       "src": "/api/logs",
       "dest": "/api/logs.js"

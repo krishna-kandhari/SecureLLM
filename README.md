@@ -30,7 +30,13 @@ npm start
 ```
 *(Or use `node server.js` / `npm run dev`)*
 
-### Step 3: Access the Web Application
+### Step 3: Run Verification Tests (Optional)
+Validate all 69+ trained security dataset rules, defense detectors, and API routes:
+```bash
+npm test
+```
+
+### Step 4: Access the Web Application
 Open your browser and navigate to:
 ```
 http://localhost:3000

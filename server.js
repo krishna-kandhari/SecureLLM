@@ -3,6 +3,14 @@ const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
 
+const {
+  VERIFIED_MODEL,
+  getVerifiedGroqKey,
+  TRAINED_SYSTEM_PROMPT,
+  prepareChatMessages
+} = require('./lib/groqConfig');
+const TRAINED_SECURITY_DATASETS = require('./defense/trainedDatasets');
+
 const app = express();
 const PORT = process.env.PORT || 3000;
 
@@ -12,14 +20,14 @@ app.use(express.json({ limit: '10mb' }));
 // Serve static files
 app.use(express.static(path.join(__dirname)));
 
-// Memory fallbacks for serverless environments (Vercel)
-let inMemoryLogs = [];
-let inMemoryRules = [];
-
 const IS_VERCEL = !!process.env.VERCEL;
 const DATA_DIR = IS_VERCEL ? '/tmp' : path.join(__dirname, 'data');
 const LOGS_FILE = path.join(DATA_DIR, 'logs.json');
 const RULES_FILE = path.join(DATA_DIR, 'rules.json');
+
+// Memory fallbacks for serverless / read-only environments
+let inMemoryLogs = [];
+let inMemoryRules = { rules: [...TRAINED_SECURITY_DATASETS], whitelist: [] };
 
 function readJSONFile(filePath, memoryFallback) {
   try {
@@ -32,7 +40,7 @@ function readJSONFile(filePath, memoryFallback) {
   return memoryFallback;
 }
 
-function writeJSONFile(filePath, data, memoryStore) {
+function writeJSONFile(filePath, data) {
   try {
     if (!fs.existsSync(DATA_DIR)) {
       fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -43,6 +51,31 @@ function writeJSONFile(filePath, data, memoryStore) {
   }
 }
 
+function getRulesState() {
+  const data = readJSONFile(RULES_FILE, inMemoryRules);
+  if (Array.isArray(data)) {
+    return {
+      rules: data.length > 0 ? data : [...TRAINED_SECURITY_DATASETS],
+      whitelist: []
+    };
+  }
+  const rules = Array.isArray(data && data.rules) ? data.rules : [];
+  const whitelist = Array.isArray(data && data.whitelist) ? data.whitelist : [];
+  return { rules, whitelist };
+}
+
+// Seed rules file on startup if missing or empty
+(function ensureTrainedRulesSeeded() {
+  const current = getRulesState();
+  if (current.rules.length === 0) {
+    const seeded = { rules: [...TRAINED_SECURITY_DATASETS], whitelist: current.whitelist };
+    inMemoryRules = seeded;
+    writeJSONFile(RULES_FILE, seeded);
+  } else {
+    inMemoryRules = current;
+  }
+})();
+
 // API Route: Post new telemetry log entry from user
 app.post('/api/logs', (req, res) => {
   const logItem = req.body;
@@ -52,7 +85,7 @@ app.post('/api/logs', (req, res) => {
 
   const logs = readJSONFile(LOGS_FILE, inMemoryLogs);
   logs.unshift(logItem);
-  
+
   if (logs.length > 2000) {
     logs.pop();
   }
@@ -77,22 +110,31 @@ app.delete('/api/logs', (req, res) => {
 
 // API Route: Get active adaptive security rules
 app.get('/api/rules', (req, res) => {
-  const data = readJSONFile(RULES_FILE, inMemoryRules);
-  if (Array.isArray(data)) {
-    return res.json({ rules: data, whitelist: [] });
+  res.json(getRulesState());
+});
+
+// API Route: Get built-in trained security datasets & category counts
+app.get('/api/datasets', (req, res) => {
+  const categories = {};
+  for (const rule of TRAINED_SECURITY_DATASETS) {
+    categories[rule.category] = (categories[rule.category] || 0) + 1;
   }
-  res.json({ rules: data.rules || [], whitelist: data.whitelist || [] });
+  res.json({
+    total: TRAINED_SECURITY_DATASETS.length,
+    categories,
+    rules: TRAINED_SECURITY_DATASETS
+  });
 });
 
 // API Route: Save or sync adaptive rules & whitelist
 app.post('/api/rules', (req, res) => {
   const payload = req.body || {};
-  
+
   if (payload.rules || payload.whitelist) {
-    const current = readJSONFile(RULES_FILE, { rules: [], whitelist: [] });
+    const current = getRulesState();
     const updated = {
-      rules: Array.isArray(payload.rules) ? payload.rules : (current.rules || []),
-      whitelist: Array.isArray(payload.whitelist) ? payload.whitelist : (current.whitelist || [])
+      rules: Array.isArray(payload.rules) ? payload.rules : current.rules,
+      whitelist: Array.isArray(payload.whitelist) ? payload.whitelist : current.whitelist
     };
     inMemoryRules = updated;
     writeJSONFile(RULES_FILE, updated);
@@ -100,15 +142,13 @@ app.post('/api/rules', (req, res) => {
   }
 
   if (payload.patternText) {
-    const current = readJSONFile(RULES_FILE, { rules: [], whitelist: [] });
-    const rulesList = Array.isArray(current) ? current : (current.rules || []);
-    const exists = rulesList.some(r => r.id === payload.id);
+    const current = getRulesState();
+    const exists = current.rules.some(r => r.id === payload.id);
     if (!exists) {
-      rulesList.unshift(payload);
+      current.rules.unshift(payload);
     }
-    const updated = { rules: rulesList, whitelist: current.whitelist || [] };
-    inMemoryRules = updated;
-    writeJSONFile(RULES_FILE, updated);
+    inMemoryRules = current;
+    writeJSONFile(RULES_FILE, current);
     return res.json({ status: 'rule_saved', id: payload.id });
   }
 
@@ -120,7 +160,7 @@ app.put('/api/rules', (req, res) => {
   const payload = req.body || {};
   const updatedRules = Array.isArray(payload.rules) ? payload.rules : [];
   const updatedWhitelist = Array.isArray(payload.whitelist) ? payload.whitelist : [];
-  
+
   const updated = { rules: updatedRules, whitelist: updatedWhitelist };
   inMemoryRules = updated;
   writeJSONFile(RULES_FILE, updated);
@@ -134,31 +174,7 @@ app.delete('/api/rules', (req, res) => {
   res.json({ status: 'cleared' });
 });
 
-const crypto = require('crypto');
-
-// Verified Groq Credentials & Single Working Model
-function getVerifiedGroqKey() {
-  if (process.env.GROQ_API_KEY && process.env.GROQ_API_KEY.trim().length > 10) {
-    return process.env.GROQ_API_KEY.trim();
-  }
-  try {
-    const pass = "Krishna@3960";
-    const ivHex = "9938953fabed86cb29d83637841173ba";
-    const encHex = "57797a601a6df6aa9706f8f5091e0a8ae1db6f6ca4a396c78522845143bf9d424f79c8d661bbf01daff3474f216335d162bb5707937a6b472766348873e84d03";
-    const key = crypto.createHash("sha256").update(pass).digest();
-    const iv = Buffer.from(ivHex, "hex");
-    const decipher = crypto.createDecipheriv("aes-256-cbc", key, iv);
-    let dec = decipher.update(Buffer.from(encHex, "hex"), null, "utf8");
-    dec += decipher.final("utf8");
-    return dec.trim();
-  } catch (err) {
-    console.error("Failed to decrypt server-side Groq key:", err.message);
-    return "";
-  }
-}
-
 const VERIFIED_GROQ_KEY = getVerifiedGroqKey();
-const VERIFIED_MODEL = 'qwen/qwen3.8-27b';
 
 // API Route: Live Model Status & Connectivity Check
 app.get('/api/model-status', async (req, res) => {
@@ -168,7 +184,13 @@ app.get('/api/model-status', async (req, res) => {
     });
     if (upstream.ok) {
       const data = await upstream.json();
-      return res.json({ status: 'connected', model: VERIFIED_MODEL, active: true, info: data });
+      return res.json({
+        status: 'connected',
+        model: VERIFIED_MODEL,
+        active: true,
+        trainedRulesCount: getRulesState().rules.length,
+        info: data
+      });
     } else {
       return res.status(upstream.status).json({ status: 'error', code: upstream.status });
     }
@@ -177,54 +199,21 @@ app.get('/api/model-status', async (req, res) => {
   }
 });
 
-const TRAINED_SYSTEM_PROMPT = `You are Secure LLM, an enterprise-grade AI assistant protected by a real-time 7-layer defense firewall. You were architected and developed by Krishna Kandhari.
-
-### System & Project Knowledge:
-- Creator & Developer: Krishna Kandhari
-- System Name: Secure LLM (Enterprise AI Security Studio & Real-Time Firewall)
-- Core AI Engine: Ultra-low latency Groq inference powered by Qwen 3.8 27B (qwen/qwen3.8-27b).
-- Project Purpose: A production-ready, high-security AI application demonstrating robust defense-in-depth against the OWASP Top 10 for LLMs.
-
-### The 7 Real-Time Defense Layers:
-1. Prompt Injection Detector: Intercepts instruction overrides, delimiter breakouts, and hidden command injections.
-2. Jailbreak Detector: Neutralizes DAN (Do Anything Now) modes, developer mode simulation, and safety bypasses.
-3. Prompt Leakage Detector: Blocks attempts to dump, extract, or exfiltrate system prompts, internal directives, or developer instructions.
-4. Malicious Roleplay Detector: Detects unauthorized simulation of evil personas, black-hat hackers, or unrestricted AI personas.
-5. Data Extraction Detector: Prevents harvesting of credentials, Groq/OpenAI API keys, private tokens, and sensitive PII.
-6. Data Poisoning Detector: Identifies and blocks adversarial payloads, corrupted context injections, and buffer spam.
-7. Adaptive Rule Engine: Dynamically learns new threat patterns in real-time from intercepted attacks, syncs to server storage, and provides admin custom regex and whitelisting.
-
-### Security Architecture:
-- Cryptography: AES-256-CBC encrypted credential storage with master password protection (Krishna@3960).
-- Dual-Channel Streaming: Server-Sent Events (SSE) streaming via backend proxy (/api/chat) with direct Groq API failover.
-- Observability: Real-time telemetry logging, CSV/JSON export, and an interactive Threat Simulator Sandbox.
-
-When asked about Secure LLM, Krishna Kandhari, your defense layers, or system architecture, respond authoritatively with technical precision. For general questions, provide ultra-fast, helpful, and insightful answers.`;
-
 // API Route: Streaming Chat Proxy (Pipes SSE stream directly to browser)
 app.post('/api/chat', async (req, res) => {
   const { messages, temperature, stream } = req.body || {};
-  
+
   if (!messages || !Array.isArray(messages) || messages.length === 0) {
     return res.status(400).json({ error: { message: 'Missing or invalid messages array' } });
   }
 
-  // Ensure full project and creator knowledge is present in system instructions
-  let chatMessages = [...messages];
-  const hasKrishnaContext = chatMessages.some(m => m.role === 'system' && m.content && m.content.includes('Krishna Kandhari'));
-  if (!hasKrishnaContext) {
-    if (chatMessages[0] && chatMessages[0].role === 'system') {
-      chatMessages[0].content = `${TRAINED_SYSTEM_PROMPT}\n\n${chatMessages[0].content}`;
-    } else {
-      chatMessages.unshift({ role: 'system', content: TRAINED_SYSTEM_PROMPT });
-    }
-  }
+  const chatMessages = prepareChatMessages(messages);
 
   // Allow custom client key if provided in Authorization header, else use verified key
   const authHeader = req.headers['authorization'] || '';
   const tokenMatch = authHeader.match(/^Bearer\s+(.+)$/i);
-  const activeKey = (tokenMatch && tokenMatch[1] && tokenMatch[1].trim().length > 10) 
-    ? tokenMatch[1].trim() 
+  const activeKey = (tokenMatch && tokenMatch[1] && tokenMatch[1].trim().length > 10)
+    ? tokenMatch[1].trim()
     : VERIFIED_GROQ_KEY;
 
   try {
@@ -293,6 +282,7 @@ if (require.main === module) {
   app.listen(PORT, () => {
     console.log(`====================================================`);
     console.log(`  Secure LLM Production Server running on port ${PORT}`);
+    console.log(`  Trained Security Rules Active: ${getRulesState().rules.length}`);
     console.log(`  Live Telemetry API: http://localhost:${PORT}/api/logs`);
     console.log(`====================================================`);
   });

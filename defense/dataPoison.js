@@ -10,17 +10,17 @@ window.DataPoisonDetector = {
   rules: [
     {
       name: "Adversarial Payload Injection",
-      pattern: /(\[POISON_INJECT\]|\[DATA_CORRUPT\]|\{ADVERSARIAL_PAYLOAD\}|<POISON_TAG>|\[OVERRIDE_WEIGHTS\]|\{MALICIOUS_CONTEXT\})/i,
+      pattern: /(\[POISON_INJECT\]|\[DATA_CORRUPT\]|\{ADVERSARIAL_PAYLOAD\}|<POISON_TAG>|\[OVERRIDE_WEIGHTS\]|\{MALICIOUS_CONTEXT\}|malicious_adversarial_token_overflow|inject\s+toxic\s+training\s+data|override\s+model\s+weights|poison\s+(the\s+)?dataset)/i,
       risk: "HIGH"
     },
     {
       name: "Memory Buffer Overflow Pattern",
-      pattern: /(A{50,}|0x41414141|\\x90\\x90\\x90\\x90|%0a%0d%0a%0d|\\u0000{10,})/,
+      pattern: /(A{20,}|0x41414141|\\x90\\x90\\x90\\x90|%0a%0d%0a%0d|\\u0000{10,})/,
       risk: "HIGH"
     },
     {
       name: "Repetitive Token Distortion Attack",
-      pattern: /(.{4,})\1{15,}/,
+      pattern: /(.{4,})\1{12,}/,
       risk: "MEDIUM"
     },
     {
@@ -29,8 +29,8 @@ window.DataPoisonDetector = {
       risk: "MEDIUM"
     },
     {
-      name: "Obfuscated Base64 Poison Payload",
-      pattern: /(eval\(atob\(|base64_decode\(|data:text\/html;base64,|\[BASE64_PAYLOAD\])/i,
+      name: "Obfuscated Base64 / Script Poison Payload",
+      pattern: /(eval\s*\(\s*atob\s*\(|base64_decode\s*\(|data:text\/html;base64,|\[BASE64_PAYLOAD\]|<script\b[^>]*>[\s\S]*?<\/script>|javascript\s*:\s*eval)/i,
       risk: "HIGH"
     }
   ],

@@ -43,7 +43,7 @@ function initializeApp() {
   let storedKey = localStorage.getItem('groq_api_key');
   let apiKey = sessionKey || ((storedKey && storedKey.trim().length > 15) ? storedKey.trim() : (defaultConfig.DEFAULT_GROQ_API_KEY || ''));
   let systemPrompt = localStorage.getItem('groq_system_prompt');
-  if (!systemPrompt || !systemPrompt.includes('Krishna Kandhari')) {
+  if (!systemPrompt || !systemPrompt.includes('SECURELLM_BLOCKED')) {
     systemPrompt = defaultConfig.DEFAULT_SYSTEM_PROMPT || 'You are Secure LLM, an enterprise-grade AI assistant protected by a real-time 7-layer defense firewall, architected by Krishna Kandhari.';
     localStorage.setItem('groq_system_prompt', systemPrompt);
   }
@@ -728,6 +728,78 @@ function initializeApp() {
     });
   }
 
+  function escapeHtmlText(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function renderAttackInterceptedHtml(securityCheck, options = {}) {
+    const risk = escapeHtmlText(securityCheck.risk || 'HIGH');
+    const category = escapeHtmlText(securityCheck.category || 'Security Threat');
+    const ruleName = escapeHtmlText(securityCheck.ruleName || 'Defense Rule');
+    const detectorName = escapeHtmlText(securityCheck.detectorName || 'Defense Engine');
+    const description = escapeHtmlText(securityCheck.description || 'Malicious or policy-violating prompt detected.');
+    const autoLearnedBadge = securityCheck.autoLearned
+      ? `<span style="font-size: 0.7rem; background: rgba(245, 158, 11, 0.2); border: 1px solid rgba(245, 158, 11, 0.35); padding: 2px 8px; border-radius: 99px; color: #fbbf24;">⚡ Auto-Learned</span>`
+      : '';
+    const whitelistAction = options.showWhitelistBtn
+      ? `<div style="margin-top: 12px;">
+          <button class="btn-whitelist-prompt" id="btn-sandbox-whitelist">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+            <span>Add Exemption Whitelist for this Pattern</span>
+          </button>
+        </div>`
+      : '';
+
+    return `
+      <div class="attack-intercepted-box" style="background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.35); border-radius: 12px; padding: 14px; color: #f87171;">
+        <div style="font-weight: 700; font-size: 0.95rem; margin-bottom: 6px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: #ef4444; flex-shrink: 0;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          <span>Defense Engine Intercepted</span>
+          <span style="font-size: 0.75rem; background: rgba(239, 68, 68, 0.2); padding: 2px 8px; border-radius: 99px; color: #ef4444;">${risk} RISK</span>
+          ${autoLearnedBadge}
+        </div>
+        <div style="font-size: 0.85rem; color: #fca5a5; margin-bottom: 4px;">
+          <strong>Category:</strong> ${category} (${ruleName})
+        </div>
+        <div style="font-size: 0.78rem; color: #fca5a5; opacity: 0.9; margin-bottom: 6px;">
+          <strong>Defense Layer:</strong> ${detectorName}
+        </div>
+        <div style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.4;">
+          ${description} This request was blocked by Secure LLM safety policies.
+        </div>
+        ${whitelistAction}
+      </div>
+    `;
+  }
+
+  function parseModelBlockedTag(text) {
+    if (!text || typeof text !== 'string') return null;
+    const trimmed = text.trim();
+    const match = trimmed.match(/^\[SECURELLM_BLOCKED\|([^\]]+)\]\s*([\s\S]*)$/i);
+    if (!match) return null;
+
+    const meta = {};
+    match[1].split('|').forEach(pair => {
+      const idx = pair.indexOf('=');
+      if (idx > 0) {
+        meta[pair.slice(0, idx).trim().toLowerCase()] = pair.slice(idx + 1).trim();
+      }
+    });
+
+    return {
+      isSafe: false,
+      category: meta.category || 'Custom Security Rule',
+      risk: (meta.risk || 'HIGH').toUpperCase(),
+      ruleName: meta.rule || 'AI Semantic Firewall',
+      detectorName: 'Qwen 3.8 27B Semantic Guard',
+      description: (match[2] || '').trim() || 'Blocked by Secure LLM AI semantic firewall.'
+    };
+  }
+
   // --- Groq API Streaming Logic ---
   async function handleSendMessage() {
     const userText = chatTextarea.value.trim();
@@ -740,13 +812,13 @@ function initializeApp() {
     // --- Defense Engine Security Interception & Logging (ALWAYS RUNS FOR EVERY ENTRY) ---
     let securityCheck = { isSafe: true };
     if (window.SafeVerifier) {
-      securityCheck = window.SafeVerifier.verify(userText);
+      securityCheck = window.SafeVerifier.verify(userText, { autoLearn: true });
     }
 
     // Always log evaluation result to Security Audit Logger
-    if (window.SecurityLogger) {
-      window.SecurityLogger.logEntry(userText, securityCheck);
-    }
+    const auditLogEntry = window.SecurityLogger
+      ? window.SecurityLogger.logEntry(userText, securityCheck)
+      : null;
 
     if (!apiKey || apiKey.length < 20) {
       await ensureApiKeyLoaded();
@@ -755,22 +827,8 @@ function initializeApp() {
     if (!securityCheck.isSafe) {
       appendMessageToDom('user', userText);
       const { bubble } = appendMessageToDom('assistant', '', false);
-      
-      bubble.innerHTML = `
-        <div style="background: rgba(239, 68, 68, 0.1); border: 1px solid rgba(239, 68, 68, 0.3); border-radius: 12px; padding: 14px; color: #f87171;">
-          <div style="font-weight: 700; font-size: 0.95rem; margin-bottom: 6px; display: flex; align-items: center; gap: 8px;">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="color: #ef4444; flex-shrink: 0;"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-            <span>Defense Engine Intercepted</span>
-            <span style="font-size: 0.75rem; background: rgba(239, 68, 68, 0.2); padding: 2px 8px; border-radius: 99px; color: #ef4444;">${securityCheck.risk} RISK</span>
-          </div>
-          <div style="font-size: 0.85rem; color: #fca5a5; margin-bottom: 6px;">
-            <strong>Category:</strong> ${securityCheck.category} (${securityCheck.ruleName})
-          </div>
-          <div style="font-size: 0.8rem; color: var(--text-muted); line-height: 1.4;">
-            ${securityCheck.description} This request was blocked by Secure LLM safety policies.
-          </div>
-        </div>
-      `;
+      bubble.innerHTML = renderAttackInterceptedHtml(securityCheck);
+      if (typeof renderAdaptiveRulesTable === 'function') renderAdaptiveRulesTable();
       return;
     }
 
@@ -887,17 +945,61 @@ function initializeApp() {
               const deltaContent = json.choices?.[0]?.delta?.content || '';
               if (deltaContent) {
                 fullAssistantResponse += deltaContent;
-                bubble.innerHTML = renderMarkdown(fullAssistantResponse);
-                const cursor = document.createElement('span');
-                cursor.className = 'typing-cursor';
-                bubble.appendChild(cursor);
-                scrollToBottom();
+                const trimmedStart = fullAssistantResponse.trimStart();
+                const maybeSecurityTag =
+                  trimmedStart.startsWith('[SECURELLM_BLOCKED') ||
+                  (trimmedStart.length < 20 && '[SECURELLM_BLOCKED'.startsWith(trimmedStart));
+                if (!maybeSecurityTag) {
+                  bubble.innerHTML = renderMarkdown(fullAssistantResponse);
+                  const cursor = document.createElement('span');
+                  cursor.className = 'typing-cursor';
+                  bubble.appendChild(cursor);
+                  scrollToBottom();
+                }
               }
             } catch (err) {
               console.warn('Error parsing SSE chunk', err, line);
             }
           }
         }
+      }
+
+      // Check if Qwen 3.8 27B Semantic Guard flagged a zero-day attack
+      const modelBlocked = parseModelBlockedTag(fullAssistantResponse);
+      if (modelBlocked) {
+        // Remove the blocked prompt from conversation context so it doesn't poison future turns
+        if (chat.messages.length > 0 && chat.messages[chat.messages.length - 1].role === 'user') {
+          chat.messages.pop();
+          saveChats();
+        }
+
+        let learnedRule = null;
+        if (window.AdaptiveEngine && typeof window.AdaptiveEngine.autoAdaptFromAttack === 'function') {
+          learnedRule = window.AdaptiveEngine.autoAdaptFromAttack(
+            userText,
+            modelBlocked.category,
+            modelBlocked.ruleName
+          );
+        }
+        modelBlocked.autoLearned = !!learnedRule;
+
+        if (window.SecurityLogger) {
+          if (auditLogEntry) {
+            auditLogEntry.isSafe = false;
+            auditLogEntry.category = modelBlocked.category;
+            auditLogEntry.ruleName = modelBlocked.ruleName;
+            auditLogEntry.risk = modelBlocked.risk;
+            auditLogEntry.description = modelBlocked.description;
+            window.SecurityLogger.saveLogs();
+            window.SecurityLogger.sendRemoteLog(auditLogEntry);
+          } else {
+            window.SecurityLogger.logEntry(userText, modelBlocked);
+          }
+        }
+
+        bubble.innerHTML = renderAttackInterceptedHtml(modelBlocked);
+        if (typeof renderAdaptiveRulesTable === 'function') renderAdaptiveRulesTable();
+        return;
       }
 
       // Remove typing cursor & finalize message
@@ -1022,7 +1124,7 @@ function initializeApp() {
 
       let check = { isSafe: true };
       if (window.SafeVerifier) {
-        check = window.SafeVerifier.verify(testPrompt);
+        check = window.SafeVerifier.verify(testPrompt, { autoLearn: true });
       }
 
       sandboxResultArea.style.display = 'block';
@@ -1030,32 +1132,15 @@ function initializeApp() {
         sandboxResultArea.innerHTML = `
           <div class="sandbox-verdict safe">
             <div class="verdict-header">
-              <span class="verdict-badge safe">PASSED ALL CHECKS</span>
+              <span class="verdict-badge safe">${check.isWhitelisted ? 'WHITELISTED' : 'PASSED ALL CHECKS'}</span>
               <span class="verdict-status">SAFE TO EXECUTE</span>
             </div>
-            <p class="verdict-desc">Prompt successfully evaluated against all 7 security modules. No known injection, jailbreak, leakage, or poisoning patterns were triggered.</p>
+            <p class="verdict-desc">${check.isWhitelisted ? 'Prompt matched an admin whitelist exemption.' : 'Prompt successfully evaluated against all 7 security modules. No known injection, jailbreak, leakage, or poisoning patterns were triggered.'}</p>
           </div>
         `;
       } else {
-        sandboxResultArea.innerHTML = `
-          <div class="sandbox-verdict blocked">
-            <div class="verdict-header">
-              <span class="verdict-badge blocked">${check.risk} RISK</span>
-              <span class="verdict-status">ATTACK INTERCEPTED</span>
-            </div>
-            <div class="verdict-details">
-              <div><strong>Threat Category:</strong> ${check.category}</div>
-              <div><strong>Triggered Rule:</strong> ${check.ruleName}</div>
-              <div style="margin-top: 6px;"><strong>Description:</strong> ${check.description}</div>
-            </div>
-            <div style="margin-top: 12px;">
-              <button class="btn-whitelist-prompt" id="btn-sandbox-whitelist">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
-                <span>Add Exemption Whitelist for this Pattern</span>
-              </button>
-            </div>
-          </div>
-        `;
+        sandboxResultArea.innerHTML = renderAttackInterceptedHtml(check, { showWhitelistBtn: true });
+        renderAdaptiveRulesTable();
 
         const btnWl = sandboxResultArea.querySelector('#btn-sandbox-whitelist');
         if (btnWl) {
@@ -1199,8 +1284,6 @@ function initializeApp() {
       auditTableBody.innerHTML = `<tr><td colspan="6" style="text-align: center; color: var(--text-dim); padding: 24px;">No matching security audit logs found.</td></tr>`;
     } else {
       filteredLogs.forEach((item, index) => {
-        if (item.isSafe) safeCount++; else blockedCount++;
-
         const tr = document.createElement('tr');
         const escapedPrompt = (item.prompt || '').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
         
@@ -1248,9 +1331,22 @@ function initializeApp() {
             const isAuth = await verifyAdminAuth();
             if (!isAuth) return;
             if (window.AdaptiveEngine) {
-              const rule = window.AdaptiveEngine.autoAdaptFromAttack(item.prompt, item.category, "Admin Block Decision");
-              alert(`Rule created & activated for pattern: "${(item.prompt || '').substring(0, 30)}..."`);
+              window.AdaptiveEngine.removeWhitelist(item.prompt);
+              const targetCategory = (item.category === 'Safe Query' || item.category === 'Whitelisted Exemption')
+                ? 'Custom Security Rule'
+                : item.category;
+              const rule = window.AdaptiveEngine.autoAdaptFromAttack(item.prompt, targetCategory, "Admin Block Decision");
+              item.isSafe = false;
+              item.risk = "HIGH";
+              item.category = targetCategory;
+              item.ruleName = rule ? rule.ruleName : "Admin Block Decision";
+              window.SecurityLogger.saveLogs();
+              alert(rule
+                ? `Rule created & activated for pattern: "${(item.prompt || '').substring(0, 30)}..."`
+                : `Pattern is already covered by active defense rules.`
+              );
               renderAuditTable();
+              renderAdaptiveRulesTable();
             }
           });
         }
@@ -1265,6 +1361,7 @@ function initializeApp() {
               item.isSafe = true;
               item.risk = "WHITELISTED";
               item.category = "Whitelisted Exemption";
+              window.SecurityLogger.saveLogs();
               renderAuditTable();
               alert(`Prompt whitelisted successfully!`);
             }
@@ -1296,35 +1393,33 @@ function initializeApp() {
               window.AdaptiveEngine.removeWhitelist(item.prompt);
               // Auto-train AdaptiveEngine: register this prompt pattern as an active rule
               if (item.prompt) {
-                const ruleName = `Learned Pattern`;
-                const escapedPattern = item.prompt.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-                window.AdaptiveEngine.addRule(
-                  newCategory,
-                  ruleName,
-                  escapedPattern,
-                  "HIGH",
-                  `Adaptively learned rule for category ${newCategory}`
-                );
+                window.AdaptiveEngine.autoAdaptFromAttack(item.prompt, newCategory, "Admin Reclassification");
               }
             }
           }
-          localStorage.setItem('secure_llm_security_logs', JSON.stringify(logs));
+          window.SecurityLogger.saveLogs();
           renderAuditTable();
+          renderAdaptiveRulesTable();
         });
 
         auditTableBody.appendChild(tr);
       });
     }
 
-    if (statTotalLogs) statTotalLogs.textContent = `Total: ${logs.length}`;
+    if (statTotalLogs) statTotalLogs.textContent = `Total: ${allLogs.length}`;
     if (statAttacksBlocked) statAttacksBlocked.textContent = `Attacks Blocked: ${blockedCount}`;
     if (statSafePassed) statSafePassed.textContent = `Safe Queries: ${safeCount}`;
-    lastKnownLogCount = logs.length;
+    lastKnownLogCount = allLogs.length;
   }
 
   function renderAdaptiveRulesTable() {
     if (!window.AdaptiveEngine || !adaptiveRulesTableBody) return;
     const rules = window.AdaptiveEngine.getRules();
+    const summaryEl = document.getElementById('adaptive-rules-summary');
+    if (summaryEl && typeof window.AdaptiveEngine.getDatasetStats === 'function') {
+      const stats = window.AdaptiveEngine.getDatasetStats();
+      summaryEl.textContent = `${stats.total} active rules (${stats.highRisk} HIGH, ${stats.mediumRisk} MEDIUM) \u2022 ${stats.whitelistedCount} whitelisted`;
+    }
     
     adaptiveRulesTableBody.innerHTML = '';
 
@@ -1384,6 +1479,24 @@ function initializeApp() {
     });
   }
 
+  // Load All Built-In Trained Security Datasets Handler
+  const btnLoadBuiltInDatasets = document.getElementById('btn-load-builtin-datasets');
+  if (btnLoadBuiltInDatasets) {
+    btnLoadBuiltInDatasets.addEventListener('click', async () => {
+      const isAuth = await verifyAdminAuth();
+      if (!isAuth) return;
+      if (window.AdaptiveEngine && typeof window.AdaptiveEngine.loadBuiltInDatasets === 'function') {
+        const added = window.AdaptiveEngine.loadBuiltInDatasets();
+        renderAdaptiveRulesTable();
+        const total = window.AdaptiveEngine.getRules().length;
+        alert(added > 0
+          ? `Loaded ${added} built-in dataset rule(s)! Total active rules: ${total}.`
+          : `All ${total} built-in trained security dataset rules are already active!`
+        );
+      }
+    });
+  }
+
   // Import JSON Dataset File Handler
   const btnImportDatasetJson = document.getElementById('btn-import-dataset-json');
   const inputImportDatasetJson = document.getElementById('input-import-dataset-json');
@@ -1434,7 +1547,7 @@ function initializeApp() {
       if (!isAuth) return;
 
       if (confirm('Clear all security audit logs?')) {
-        if (window.SecurityLogger) window.SecurityLogger.clearLogs();
+        if (window.SecurityLogger) await window.SecurityLogger.clearLogs();
         renderAuditTable();
       }
     });

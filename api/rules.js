@@ -1,9 +1,24 @@
 // Vercel Serverless Function for /api/rules
-// Uses /tmp file storage to persist rules and whitelists across warm invocations
+// Uses /tmp file storage to persist rules and whitelists across warm invocations,
+// seeded from the trained security datasets on cold start.
 const fs = require('fs');
 const path = require('path');
+const TRAINED_SECURITY_DATASETS = require('../defense/trainedDatasets');
 
 const RULES_FILE = '/tmp/securellm_rules.json';
+const SEED_FILE = path.join(__dirname, '..', 'data', 'rules.json');
+
+function getSeedData() {
+  try {
+    if (fs.existsSync(SEED_FILE)) {
+      const parsed = JSON.parse(fs.readFileSync(SEED_FILE, 'utf8'));
+      if (parsed && Array.isArray(parsed.rules) && parsed.rules.length > 0) {
+        return { rules: parsed.rules, whitelist: parsed.whitelist || [] };
+      }
+    }
+  } catch (e) {}
+  return { rules: [...TRAINED_SECURITY_DATASETS], whitelist: [] };
+}
 
 function readData() {
   try {
@@ -17,7 +32,9 @@ function readData() {
   } catch (e) {
     console.warn('Failed to read rules file:', e.message);
   }
-  return { rules: [], whitelist: [] };
+  const seeded = getSeedData();
+  writeData(seeded);
+  return seeded;
 }
 
 function writeData(data) {
@@ -29,7 +46,6 @@ function writeData(data) {
 }
 
 module.exports = (req, res) => {
-  // Enable CORS
   res.setHeader('Access-Control-Allow-Credentials', 'true');
   res.setHeader('Access-Control-Allow-Origin', '*');
   res.setHeader('Access-Control-Allow-Methods', 'GET,OPTIONS,PATCH,DELETE,POST,PUT');
@@ -42,21 +58,18 @@ module.exports = (req, res) => {
     return res.status(200).end();
   }
 
-  // PUT: Full overwrite sync from Admin (Handles unblocking / rule deletions / whitelist updates)
   if (req.method === 'PUT') {
     const payload = req.body || {};
     const updatedRules = Array.isArray(payload.rules) ? payload.rules : [];
     const updatedWhitelist = Array.isArray(payload.whitelist) ? payload.whitelist : [];
-    
+
     writeData({ rules: updatedRules, whitelist: updatedWhitelist });
     return res.status(200).json({ status: 'synced', rulesCount: updatedRules.length, whitelistCount: updatedWhitelist.length });
   }
 
-  // POST: Add new rule or sync payload
   if (req.method === 'POST') {
     const payload = req.body || {};
-    
-    // If full payload object is sent with rules & whitelist
+
     if (payload.rules || payload.whitelist) {
       const current = readData();
       const newRules = Array.isArray(payload.rules) ? payload.rules : current.rules;
@@ -65,7 +78,6 @@ module.exports = (req, res) => {
       return res.status(200).json({ status: 'state_updated' });
     }
 
-    // Single rule object sent
     if (payload.patternText) {
       const current = readData();
       const exists = current.rules.some(r => r.id === payload.id);
@@ -82,7 +94,6 @@ module.exports = (req, res) => {
     return res.status(200).json({ status: 'cleared' });
   }
 
-  // GET: Return current rules and whitelist
   const current = readData();
   return res.status(200).json(current);
 };

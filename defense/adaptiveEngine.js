@@ -1,6 +1,6 @@
 /**
  * Defense Engine - Adaptive Rule Engine
- * Allows dynamic creation of custom attack rules, category editing, and adaptive pattern learning.
+ * Allows dynamic creation of custom attack rules, category editing, dataset training, and adaptive pattern learning.
  */
 
 window.AdaptiveEngine = {
@@ -17,8 +17,80 @@ window.AdaptiveEngine = {
     "Custom Security Rule"
   ],
 
-  rules: JSON.parse(localStorage.getItem('secure_llm_adaptive_rules') || '[]'),
-  whitelistedPrompts: JSON.parse(localStorage.getItem('secure_llm_whitelisted_prompts') || '[]'),
+  rules: [],
+  whitelistedPrompts: [],
+  deletedRuleIds: [],
+
+  init() {
+    try {
+      this.rules = JSON.parse(localStorage.getItem('secure_llm_adaptive_rules') || '[]');
+      if (!Array.isArray(this.rules)) this.rules = [];
+    } catch (e) {
+      this.rules = [];
+    }
+
+    try {
+      this.whitelistedPrompts = JSON.parse(localStorage.getItem('secure_llm_whitelisted_prompts') || '[]');
+      if (!Array.isArray(this.whitelistedPrompts)) this.whitelistedPrompts = [];
+    } catch (e) {
+      this.whitelistedPrompts = [];
+    }
+
+    try {
+      this.deletedRuleIds = JSON.parse(localStorage.getItem('secure_llm_deleted_rule_ids') || '[]');
+      if (!Array.isArray(this.deletedRuleIds)) this.deletedRuleIds = [];
+    } catch (e) {
+      this.deletedRuleIds = [];
+    }
+
+    // Seed any pre-trained dataset rules that haven't been loaded or explicitly deleted
+    this.seedTrainedDatasets(false);
+    this.startRemoteSync();
+  },
+
+  seedTrainedDatasets(forceRestore = false) {
+    const trained = Array.isArray(window.TRAINED_SECURITY_DATASETS) ? window.TRAINED_SECURITY_DATASETS : [];
+    if (trained.length === 0) return 0;
+
+    if (forceRestore) {
+      this.deletedRuleIds = [];
+      try {
+        localStorage.removeItem('secure_llm_deleted_rule_ids');
+      } catch (e) {}
+    }
+
+    const existingIds = new Set(this.rules.map(r => r && r.id).filter(Boolean));
+    const existingPatterns = new Set(this.rules.map(r => r && r.patternText ? r.patternText.trim().toLowerCase() : '').filter(Boolean));
+    const deletedSet = new Set(this.deletedRuleIds);
+
+    let added = 0;
+    for (const item of trained) {
+      if (!item || !item.patternText) continue;
+      if (!forceRestore && deletedSet.has(item.id)) continue;
+
+      const normPattern = item.patternText.trim().toLowerCase();
+      if (!existingIds.has(item.id) && !existingPatterns.has(normPattern)) {
+        this.rules.push({ ...item });
+        existingIds.add(item.id);
+        existingPatterns.add(normPattern);
+        added++;
+      }
+    }
+
+    if (added > 0) {
+      this.saveRules();
+      if (forceRestore) {
+        this.syncStateToServer();
+      }
+    }
+    return added;
+  },
+
+  loadBuiltInDatasets() {
+    const added = this.seedTrainedDatasets(true);
+    this.syncStateToServer();
+    return added;
+  },
 
   saveRules() {
     try {
@@ -28,11 +100,18 @@ window.AdaptiveEngine = {
     }
   },
 
+  saveDeletedRuleIds() {
+    try {
+      localStorage.setItem('secure_llm_deleted_rule_ids', JSON.stringify(this.deletedRuleIds));
+    } catch (e) {}
+  },
+
   // Push full rules and whitelist state to remote server
   async syncStateToServer() {
     try {
-      const url = (typeof window !== 'undefined' && window.location && window.location.origin) 
-        ? `${window.location.origin}/api/rules` 
+      if (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:') return;
+      const url = (typeof window !== 'undefined' && window.location && window.location.origin)
+        ? `${window.location.origin}/api/rules`
         : 'http://localhost:3000/api/rules';
       await fetch(url, {
         method: 'PUT',
@@ -47,8 +126,8 @@ window.AdaptiveEngine = {
     }
   },
 
-  async syncRuleToServer(rule) {
-    this.syncStateToServer();
+  async syncRuleToServer() {
+    return this.syncStateToServer();
   },
 
   // Pull all rules and whitelist from the server and merge into local state (called on interval)
@@ -73,13 +152,14 @@ window.AdaptiveEngine = {
 
     // STEP 2: Fetch from server API (catches cross-device/cross-browser updates)
     try {
-      const url = (typeof window !== 'undefined' && window.location && window.location.origin) 
-        ? `${window.location.origin}/api/rules` 
+      if (typeof window !== 'undefined' && window.location && window.location.protocol === 'file:') return;
+      const url = (typeof window !== 'undefined' && window.location && window.location.origin)
+        ? `${window.location.origin}/api/rules`
         : 'http://localhost:3000/api/rules';
       const res = await fetch(url, { method: 'GET' });
       if (!res.ok) return;
       const data = await res.json();
-      
+
       let remoteRules = [];
       let remoteWl = [];
 
@@ -90,14 +170,19 @@ window.AdaptiveEngine = {
         remoteWl = Array.isArray(data.whitelist) ? data.whitelist : [];
       }
 
-      // Adopt remote rules & whitelist state (handles additions AND unblocks/deletions)
-      const rulesChanged = JSON.stringify(this.rules) !== JSON.stringify(remoteRules);
-      const wlChanged = JSON.stringify(this.whitelistedPrompts) !== JSON.stringify(remoteWl);
-
-      if (rulesChanged && (remoteRules.length > 0 || this.rules.length > 0)) {
-        this.rules = remoteRules;
-        this.saveRules();
+      // If server has rules, adopt remote state; if server is empty while we have trained defaults, seed server
+      if (remoteRules.length === 0 && this.rules.length > 0) {
+        this.syncStateToServer();
+      } else {
+        const rulesChanged = JSON.stringify(this.rules) !== JSON.stringify(remoteRules);
+        if (rulesChanged && (remoteRules.length > 0 || this.rules.length > 0)) {
+          this.rules = remoteRules;
+          this.seedTrainedDatasets(false);
+          this.saveRules();
+        }
       }
+
+      const wlChanged = JSON.stringify(this.whitelistedPrompts) !== JSON.stringify(remoteWl);
       if (wlChanged && (remoteWl.length > 0 || this.whitelistedPrompts.length > 0)) {
         this.whitelistedPrompts = remoteWl;
         this.saveWhitelist();
@@ -108,7 +193,7 @@ window.AdaptiveEngine = {
   // Start a 2-second background sync loop for rules AND whitelists
   _syncTimer: null,
   startRemoteSync() {
-    if (this._syncTimer) return;
+    if (this._syncTimer || typeof window === 'undefined') return;
 
     // Instant cross-tab sync: listen for localStorage changes from admin tab
     window.addEventListener('storage', (e) => {
@@ -149,7 +234,7 @@ window.AdaptiveEngine = {
       this.saveWhitelist();
     }
 
-    // Immediately remove any blocking rule created for this prompt so unblocking takes effect instantly
+    // Immediately remove any exact-match auto-learned rule created for this prompt
     const escapedPattern = promptText.trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const oldLength = this.rules.length;
     this.rules = this.rules.filter(r => {
@@ -179,6 +264,14 @@ window.AdaptiveEngine = {
   },
 
   addRule(category, ruleName, patternText, risk = "HIGH", description = "Custom adaptive security rule.") {
+    // Validate pattern if regex-like
+    try {
+      new RegExp(patternText, 'i');
+    } catch (e) {
+      // Fallback to escaped literal if invalid regex syntax
+      patternText = patternText.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    }
+
     const newRule = {
       id: 'rule_' + Date.now() + '_' + Math.random().toString(36).substr(2, 4),
       category: category || "Custom Security Rule",
@@ -200,12 +293,16 @@ window.AdaptiveEngine = {
     const trimmed = promptText.trim();
     if (trimmed.length < 3) return null;
 
-    // Check if an existing rule already covers this exact pattern
-    const alreadyCovered = this.rules.some(r => r.patternText && r.patternText.toLowerCase() === trimmed.toLowerCase());
+    // Deduplicate against existing exact-prompt / auto-learned rules so each unique attack is learned once
+    const escapedPattern = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const alreadyCovered = this.rules.some(r =>
+      r && r.patternText && (
+        r.patternText.toLowerCase() === trimmed.toLowerCase() ||
+        r.patternText.toLowerCase() === escapedPattern.toLowerCase()
+      )
+    );
     if (alreadyCovered) return null;
 
-    // Create an adaptively learned rule
-    const escapedPattern = trimmed.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     const autoCategory = category || "Adaptive Dynamic Attack";
     const autoRuleName = `Auto-Learned Pattern (${ruleName || 'Intercepted Attack'})`;
 
@@ -214,7 +311,7 @@ window.AdaptiveEngine = {
       autoRuleName,
       escapedPattern,
       "HIGH",
-      `Adaptively learned rule automatically generated from user attack attempt: "${trimmed.substring(0, 50)}..."`
+      `Adaptively learned rule automatically generated from attack attempt: "${trimmed.substring(0, 50)}${trimmed.length > 50 ? '...' : ''}"`
     );
   },
 
@@ -238,21 +335,34 @@ window.AdaptiveEngine = {
 
     let addedCount = 0;
     items.forEach((item, idx) => {
-      let cat = item.category || "Imported Security Dataset";
-      let name = item.ruleName || item.name || `Dataset Rule #${idx + 1}`;
-      let pattern = item.pattern || item.patternText || item.prompt || item.keyword;
-      let risk = (item.risk || "HIGH").toUpperCase();
-      let desc = item.description || "Imported from JSON security dataset.";
+      const cat = item.category || "Imported Security Dataset";
+      const name = item.ruleName || item.name || `Dataset Rule #${idx + 1}`;
+      const pattern = item.pattern || item.patternText || item.prompt || item.keyword;
+      const risk = (item.risk || "HIGH").toUpperCase();
+      const desc = item.description || "Imported from JSON security dataset.";
 
       if (pattern && typeof pattern === 'string' && pattern.trim().length > 0) {
-        // Prevent duplicate exact patterns
-        const exists = this.rules.some(r => r.patternText.toLowerCase() === pattern.trim().toLowerCase());
+        const trimmedPattern = pattern.trim();
+        const exists = this.rules.some(r => r.patternText && r.patternText.toLowerCase() === trimmedPattern.toLowerCase());
         if (!exists) {
-          this.addRule(cat, name, pattern.trim(), risk, desc);
+          this.rules.unshift({
+            id: item.id || ('rule_' + Date.now() + '_' + idx + '_' + Math.random().toString(36).substr(2, 4)),
+            category: cat,
+            ruleName: name,
+            patternText: trimmedPattern,
+            risk: risk,
+            description: desc,
+            createdAt: item.createdAt || new Date().toLocaleDateString()
+          });
           addedCount++;
         }
       }
     });
+
+    if (addedCount > 0) {
+      this.saveRules();
+      this.syncStateToServer();
+    }
 
     return addedCount;
   },
@@ -262,14 +372,22 @@ window.AdaptiveEngine = {
     this.rules = this.rules.filter(r => r && r.id !== ruleId);
     this.saveRules();
 
+    if (ruleId && !this.deletedRuleIds.includes(ruleId)) {
+      this.deletedRuleIds.push(ruleId);
+      this.saveDeletedRuleIds();
+    }
+
     if (deletedRule && deletedRule.patternText) {
-      // Un-escape pattern text and whitelist it so it is instantly allowed without refresh
-      const rawText = deletedRule.patternText.replace(/\\([.*+?^${}()|[\]\\])/g, '$1');
-      if (rawText && rawText.length > 0) {
-        const norm = rawText.trim().toLowerCase();
-        if (!this.whitelistedPrompts.includes(norm)) {
-          this.whitelistedPrompts.unshift(norm);
-          this.saveWhitelist();
+      // If it was an auto-learned exact-literal rule (escaped), whitelist it so user is unblocked
+      const isTrainedRegex = deletedRule.id && deletedRule.id.startsWith('rule_trained_');
+      if (!isTrainedRegex) {
+        const rawText = deletedRule.patternText.replace(/\\([.*+?^${}()|[\]\\])/g, '$1');
+        if (rawText && rawText.length > 0) {
+          const norm = rawText.trim().toLowerCase();
+          if (!this.whitelistedPrompts.includes(norm)) {
+            this.whitelistedPrompts.unshift(norm);
+            this.saveWhitelist();
+          }
         }
       }
     }
@@ -281,13 +399,35 @@ window.AdaptiveEngine = {
     return this.rules;
   },
 
+  getDatasetStats() {
+    const byCategory = {};
+    let highRisk = 0;
+    let mediumRisk = 0;
+
+    for (const r of this.rules) {
+      if (!r) continue;
+      const cat = r.category || "Uncategorized";
+      byCategory[cat] = (byCategory[cat] || 0) + 1;
+      if ((r.risk || '').toUpperCase() === 'HIGH') highRisk++;
+      else mediumRisk++;
+    }
+
+    return {
+      total: this.rules.length,
+      highRisk,
+      mediumRisk,
+      byCategory,
+      whitelistedCount: this.whitelistedPrompts.length
+    };
+  },
+
   evaluate(prompt) {
     if (!prompt || typeof prompt !== 'string') return { detected: false };
 
     const lowerPrompt = prompt.toLowerCase();
 
     for (const rule of this.rules) {
-      if (!rule.patternText) continue;
+      if (!rule || !rule.patternText) continue;
 
       let isMatch = false;
 
@@ -309,7 +449,8 @@ window.AdaptiveEngine = {
           category: rule.category,
           ruleName: rule.ruleName,
           risk: rule.risk,
-          description: rule.description
+          description: rule.description,
+          ruleId: rule.id
         };
       }
     }
@@ -318,5 +459,5 @@ window.AdaptiveEngine = {
   }
 };
 
-// Auto-start remote rule sync on page load
-window.AdaptiveEngine.startRemoteSync();
+// Initialize dataset seeding & remote sync on load
+window.AdaptiveEngine.init();

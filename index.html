@@ -12,7 +12,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
 
   <!-- Styling -->
-  <link rel="stylesheet" href="styles.css?v=8">
+  <link rel="stylesheet" href="styles.css?v=9">
   
   <!-- Highlight.js for Syntax Highlighting -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/styles/github-dark.min.css">
@@ -389,8 +389,15 @@
           </div>
 
           <div class="active-rules-header">
-            <h4 style="font-size: 0.9rem; font-weight: 600;">Active Custom Adaptive Rules</h4>
             <div>
+              <h4 style="font-size: 0.9rem; font-weight: 600;">Active Adaptive &amp; Trained Security Rules</h4>
+              <div id="adaptive-rules-summary" style="font-size: 0.725rem; color: var(--text-dim); margin-top: 2px;">Loading security datasets...</div>
+            </div>
+            <div style="display: flex; gap: 8px; flex-wrap: wrap;">
+              <button class="btn-secondary" id="btn-load-builtin-datasets" style="padding: 4px 12px; font-size: 0.775rem; display: flex; align-items: center; gap: 6px;">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2L2 7l10 5 10-5-10-5z"/><path d="M2 17l10 5 10-5"/><path d="M2 12l10 5 10-5"/></svg>
+                <span>Load Built-In Datasets</span>
+              </button>
               <input type="file" id="input-import-dataset-json" accept=".json" style="display: none;">
               <button class="btn-secondary" id="btn-import-dataset-json" style="padding: 4px 12px; font-size: 0.775rem; display: flex; align-items: center; gap: 6px;">
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4M17 8l-5-5-5 5M12 3v12"/></svg>
@@ -508,18 +515,19 @@
   </div>
 
   <!-- Defense Engine Security Modules -->
-  <script src="defense/promptInjection.js?v=8"></script>
-  <script src="defense/jailbreak.js?v=8"></script>
-  <script src="defense/promptLeakage.js?v=8"></script>
-  <script src="defense/roleplay.js?v=8"></script>
-  <script src="defense/dataExtraction.js?v=8"></script>
-  <script src="defense/dataPoison.js?v=8"></script>
-  <script src="defense/adaptiveEngine.js?v=8"></script>
-  <script src="defense/safeVerifier.js?v=8"></script>
-  <script src="defense/securityLogger.js?v=8"></script>
+  <script src="defense/trainedDatasets.js?v=9"></script>
+  <script src="defense/promptInjection.js?v=9"></script>
+  <script src="defense/jailbreak.js?v=9"></script>
+  <script src="defense/promptLeakage.js?v=9"></script>
+  <script src="defense/roleplay.js?v=9"></script>
+  <script src="defense/dataExtraction.js?v=9"></script>
+  <script src="defense/dataPoison.js?v=9"></script>
+  <script src="defense/adaptiveEngine.js?v=9"></script>
+  <script src="defense/safeVerifier.js?v=9"></script>
+  <script src="defense/securityLogger.js?v=9"></script>
 
   <!-- Application Config & Main Script -->
-  <script src="config.js?v=8"></script>
-  <script src="app.js?v=8"></script>
+  <script src="config.js?v=9"></script>
+  <script src="app.js?v=9"></script>
 </body>
 </html>
