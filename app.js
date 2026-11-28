@@ -271,11 +271,6 @@ function initializeApp() {
     temperatureInput.value = temperature;
     tempValDisplay.textContent = temperature;
 
-    const customModelInput = document.getElementById('custom-model-input');
-    if (customModelInput) {
-      customModelInput.value = localStorage.getItem('groq_custom_model') || '';
-    }
-    
     const remoteLogUrlInput = document.getElementById('remote-log-url-input');
     if (remoteLogUrlInput) {
       remoteLogUrlInput.value = localStorage.getItem('secure_llm_remote_log_url') || defaultConfig.REMOTE_LOGGING_URL || '';
@@ -707,7 +702,7 @@ function initializeApp() {
 
       const header = document.createElement('div');
       header.className = 'code-block-header';
-      header.innerHTML = `<span>${langName}</span><button class="btn-copy-code"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg> Copy</button>`;
+      header.innerHTML = `<span>${escapeHtmlText(langName)}</span><button class="btn-copy-code"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"/><path d="M5 15H4a2 2 0 01-2-2V4a2 2 0 012-2h9a2 2 0 012 2v1"/></svg> Copy</button>`;
 
       const copyBtn = header.querySelector('.btn-copy-code');
       copyBtn.addEventListener('click', () => {
@@ -1312,9 +1307,9 @@ function initializeApp() {
         ).join('');
 
         tr.innerHTML = `
-          <td style="color: var(--text-muted); font-size: 0.75rem;">${item.timestamp}</td>
-          <td><span class="badge-risk ${item.risk}">${item.risk}</span></td>
-          <td style="font-weight: 500;">${item.category}</td>
+          <td style="color: var(--text-muted); font-size: 0.75rem;">${escapeHtmlText(item.timestamp)}</td>
+          <td><span class="badge-risk ${escapeHtmlText(item.risk)}">${escapeHtmlText(item.risk)}</span></td>
+          <td style="font-weight: 500;">${escapeHtmlText(item.category)}</td>
           <td>
             <select class="select-category-edit" data-index="${index}">
               ${categoryOptionsHtml}
@@ -1450,12 +1445,12 @@ function initializeApp() {
         const escapedPattern = (rule.patternText || '').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
         tr.innerHTML = `
-          <td style="font-weight: 500;">${rule.category}</td>
-          <td style="color: var(--text-muted);">${rule.ruleName}</td>
+          <td style="font-weight: 500;">${escapeHtmlText(rule.category)}</td>
+          <td style="color: var(--text-muted);">${escapeHtmlText(rule.ruleName)}</td>
           <td style="font-family: var(--font-code); font-size: 0.75rem;">${escapedPattern}</td>
-          <td><span class="badge-risk ${rule.risk}">${rule.risk}</span></td>
+          <td><span class="badge-risk ${escapeHtmlText(rule.risk)}">${escapeHtmlText(rule.risk)}</span></td>
           <td>
-            <button class="btn-delete-rule" data-id="${rule.id}" style="color: #ef4444; background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); padding: 2px 8px; border-radius: 6px; font-size: 0.75rem;">Delete</button>
+            <button class="btn-delete-rule" data-id="${escapeHtmlText(rule.id)}" style="color: #ef4444; background: rgba(239,68,68,0.1); border: 1px solid rgba(239,68,68,0.3); padding: 2px 8px; border-radius: 6px; font-size: 0.75rem;">Delete</button>
           </td>
         `;
 
@@ -1655,9 +1650,9 @@ function initializeApp() {
     
     if (promptViewMeta) {
       promptViewMeta.innerHTML = `
-        <span><strong>Timestamp:</strong> ${logItem.timestamp}</span>
-        <span><strong>Risk:</strong> <span class="badge-risk ${logItem.risk}">${logItem.risk}</span></span>
-        <span><strong>Category:</strong> ${logItem.category}</span>
+        <span><strong>Timestamp:</strong> ${escapeHtmlText(logItem.timestamp)}</span>
+        <span><strong>Risk:</strong> <span class="badge-risk ${escapeHtmlText(logItem.risk)}">${escapeHtmlText(logItem.risk)}</span></span>
+        <span><strong>Category:</strong> ${escapeHtmlText(logItem.category)}</span>
         <span><strong>Length:</strong> ${activePromptToCopy.length} characters</span>
       `;
     }

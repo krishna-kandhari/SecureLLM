@@ -28,10 +28,6 @@
     {
       "src": "sample_security_dataset.json",
       "use": "@vercel/static"
-    },
-    {
-      "src": "data/rules.json",
-      "use": "@vercel/static"
     }
   ],
   "routes": [
@@ -42,6 +38,10 @@
     {
       "src": "/api/model-status",
       "dest": "/api/model-status.js"
+    },
+    {
+      "src": "/api/datasets",
+      "dest": "/api/datasets.js"
     },
     {
       "src": "/api/logs",
